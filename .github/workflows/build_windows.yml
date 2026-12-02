@@ -479,7 +479,11 @@ jobs:
         name: ${{ env.UPLOAD_ARTIFACT_NAME }}
         path: build.artifacts\
 
-    # The portable build only restores the cache of the regular build (almost the same build), it does not save its own
+    - name: Save ccache files
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ steps.restore-ccache.outputs.cache-primary-key }}portable-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ github.workspace }}/.ccache
 
   # windows_sign_test:
   #   if: github.event_name != 'workflow_dispatch' || contains(inputs.platforms, 'sign_test')
