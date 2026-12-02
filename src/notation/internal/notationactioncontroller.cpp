@@ -2818,8 +2818,10 @@ muse::Ret NotationActionController::changeEnharmonicSpelling(const ChangeEnharmo
         return muse::make_ret(Ret::Code::InternalError);
     }
 
-    const bool both = command.mode == EnharmonicSpellingMode::Both;
-    interaction->changeEnharmonicSpelling(both);
+    const bool both = command.mode != EnharmonicSpellingMode::Current;
+    const bool currentOnlyInTransposedPitch = command.mode == EnharmonicSpellingMode::FollowDisplayMode
+                                              && !configuration()->useLegacyEnharmonicShortcuts();
+    interaction->changeEnharmonicSpelling(both, currentOnlyInTransposedPitch);
     return muse::make_ok();
 }
 

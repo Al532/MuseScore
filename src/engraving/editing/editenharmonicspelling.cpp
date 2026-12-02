@@ -541,12 +541,14 @@ static int chordEnharmonicDelta(const std::vector<Note*>& notes, bool both)
     return bestDelta;
 }
 
-void EditEnharmonicSpelling::changeEnharmonicSpelling(Score* score, bool both)
+void EditEnharmonicSpelling::changeEnharmonicSpelling(Score* score, bool both, bool currentOnlyInTransposedPitch)
 {
     IF_ASSERT_FAILED(score) {
         return;
     }
 
+    const bool moveToNextString = both;
+    const bool updateBothSpellings = both && (!currentOnlyInTransposedPitch || score->style().styleB(Sid::concertPitch));
     Selection& selection = score->selection();
     std::map<Chord*, std::vector<Note*> > groups;
     for (Note* note : selection.uniqueNotes(muse::nidx, /*tied*/ false)) {
@@ -556,7 +558,7 @@ void EditEnharmonicSpelling::changeEnharmonicSpelling(Score* score, bool both)
         }
 
         if (staff->isTabStaff(note->tick())) {
-            int string = note->line() + (both ? 1 : -1);
+            int string = note->line() + (moveToNextString ? 1 : -1);
             int fret = note->originPart()->stringData(note->tick(), staff->idx())->fret(note->pitch(), string, staff);
             if (fret != -1) {
                 note->undoChangeProperty(Pid::FRET, fret);
@@ -580,9 +582,9 @@ void EditEnharmonicSpelling::changeEnharmonicSpelling(Score* score, bool both)
         Note* first = notes.front();
         const int current = first->tpc();
         auto& cycle = selection.enharmonicCycle(first);
-        const bool continuing = cycle.last == current && cycle.both == both;
+        const bool continuing = cycle.last == current && cycle.both == updateBothSpellings;
         if (!continuing) {
-            cycle = { current, current, both };
+            cycle = { current, current, updateBothSpellings };
         }
 
         int delta = 0;
@@ -591,7 +593,7 @@ void EditEnharmonicSpelling::changeEnharmonicSpelling(Score* score, bool both)
         } else if (current != cycle.origin) {
             delta = cycle.origin - current;
         } else {
-            delta = chordEnharmonicDelta(notes, both);
+            delta = chordEnharmonicDelta(notes, updateBothSpellings);
         }
 
         if (delta == 0) {
@@ -606,7 +608,7 @@ void EditEnharmonicSpelling::changeEnharmonicSpelling(Score* score, bool both)
                     continue;
                 }
                 tied->undoSetTpc(tpc);
-                if (both || tied->staff()->part()->instrument(tied->tick())->transpose().isZero()) {
+                if (updateBothSpellings || tied->staff()->part()->instrument(tied->tick())->transpose().isZero()) {
                     const int otherTpc = tied->concertPitch() ? tied->tpc2() : tied->tpc1();
                     const int transposedTpc = notes.size() > 1 ? otherTpc + delta : tied->transposeTpc(tpc);
                     if (tpcIsValid(transposedTpc)) {

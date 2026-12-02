@@ -125,6 +125,7 @@ enum class StaffImplodeExplodeMode : unsigned char {
 enum class EnharmonicSpellingMode : unsigned char {
     Both,
     Current,
+    FollowDisplayMode,
 };
 
 enum class RespellPitchesMode : unsigned char {

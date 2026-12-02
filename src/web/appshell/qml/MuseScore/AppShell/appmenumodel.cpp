@@ -78,6 +78,11 @@ bool AppMenuModel::isGlobalMenuAvailable()
 
 void AppMenuModel::setupConnections()
 {
+    updateEnharmonicSpellingDescription();
+    notationConfiguration()->useLegacyEnharmonicShortcutsChanged().onNotify(this, [this]() {
+        updateEnharmonicSpellingDescription();
+    }, Asyncable::Mode::SetReplace);
+
     projectSession()->currentNotationChanged().onNotify(this, [this]() {
         auto stack = undoStack();
         if (stack) {
@@ -374,6 +379,12 @@ MenuItem* AppMenuModel::makeFormatMenu()
     return makeMenu(TranslatableString("appshell/menu/format", "F&ormat"), formatItems, "menu-format");
 }
 
+void AppMenuModel::updateEnharmonicSpellingDescription()
+{
+    MenuItem& item = findItem(ChangeEnharmonicSpellingDefaultCommand::id);
+    item.setDescription(ChangeEnharmonicSpellingDefaultCommand::descriptionFor(notationConfiguration()->useLegacyEnharmonicShortcuts()));
+}
+
 MenuItem* AppMenuModel::makeToolsMenu()
 {
     MenuItemList toolsItems {
@@ -402,8 +413,9 @@ MenuItem* AppMenuModel::makeToolsMenu()
         makeMenuItem(RespellPitchesSharpsCommand::id),
         makeMenuItem(RespellPitchesFlatsCommand::id),
         makeMenu(TranslatableString("appshell/menu/tools", "Enharmonic spelling"), {
-            makeMenuItem(ChangeEnharmonicSpellingBothCommand::id),
+            makeMenuItem(ChangeEnharmonicSpellingDefaultCommand::id),
             makeMenuItem(ChangeEnharmonicSpellingCurrentCommand::id),
+            makeMenuItem(ChangeEnharmonicSpellingBothCommand::id),
             makeMenuItem(OptimizeEnharmonicSpellingCommand::id),
         }, "menu-enharmonic-spelling"),
         makeSeparator(),

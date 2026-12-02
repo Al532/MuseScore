@@ -3445,18 +3445,36 @@ struct ChangeEnharmonicSpellingCommand {
     };
 };
 
-struct ChangeEnharmonicSpellingBothCommand {
+struct ChangeEnharmonicSpellingDefaultCommand {
+    // Keep the existing shortcut ID so customized shortcuts continue to work.
     cprop_decl id = Command("command://notation/enharmonic-spell/both");
-    cprop_decl title = MnemonicString("action", "Change enharmonic spelling (concert and transposed &pitch)");
-    cprop_decl description = TranslatableString("action", "Change enharmonic spelling (concert and transposed pitch)");
+    cprop_decl title = MnemonicString("action", "Change enharmonic spelling");
+    cprop_decl description = TranslatableString("action", "Change enharmonic spelling");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = ChangeEnharmonicSpellingCommand(EnharmonicSpellingMode::FollowDisplayMode);
+
+    static TranslatableString descriptionFor(bool legacy)
+    {
+        if (legacy) {
+            return TranslatableString("action", "Changes both spellings in either pitch mode.");
+        }
+        return TranslatableString("action",
+                                  "Changes both spellings in concert pitch mode, and only the written spelling in transposed pitch mode.");
+    }
+};
+
+struct ChangeEnharmonicSpellingBothCommand {
+    cprop_decl id = Command("command://notation/enharmonic-spell/both-pitch-modes");
+    cprop_decl title = MnemonicString("action", "Change enharmonic spelling in both pitch modes");
+    cprop_decl description = TranslatableString("action", "Change enharmonic spelling in both pitch modes");
     cprop_decl availabilities = Availability::UI;
     cprop_decl redirect = ChangeEnharmonicSpellingCommand(EnharmonicSpellingMode::Both);
 };
 
 struct ChangeEnharmonicSpellingCurrentCommand {
     cprop_decl id = Command("command://notation/enharmonic-spell/current");
-    cprop_decl title = MnemonicString("action", "Change enharmonic spelling (&current pitch mode only)");
-    cprop_decl description = TranslatableString("action", "Change enharmonic spelling (current pitch mode only)");
+    cprop_decl title = MnemonicString("action", "Change enharmonic spelling in the current pitch mode only");
+    cprop_decl description = TranslatableString("action", "Change enharmonic spelling in the current pitch mode only");
     cprop_decl availabilities = Availability::UI;
     cprop_decl redirect = ChangeEnharmonicSpellingCommand(EnharmonicSpellingMode::Current);
 };

@@ -5376,6 +5376,26 @@ suivies de tirets</translation>
 <context>
     <name>action</name>
     <message>
+        <source>Change enharmonic spelling</source>
+        <translation>Modifier l’enharmonie</translation>
+    </message>
+    <message>
+        <source>Change enharmonic spelling in the current pitch mode only</source>
+        <translation>Modifier l’enharmonie dans le mode affiché uniquement</translation>
+    </message>
+    <message>
+        <source>Change enharmonic spelling in both pitch modes</source>
+        <translation>Modifier l’enharmonie dans les deux modes</translation>
+    </message>
+    <message>
+        <source>Changes both spellings in concert pitch mode, and only the written spelling in transposed pitch mode.</source>
+        <translation>Modifie les deux écritures en ut, et uniquement l’écriture transposée en sons écrits.</translation>
+    </message>
+    <message>
+        <source>Changes both spellings in either pitch mode.</source>
+        <translation>Modifie les deux écritures quel que soit le mode affiché.</translation>
+    </message>
+    <message>
         <location filename="../../src/appshell/internal/applicationuiactions.cpp" line="48"/>
         <location filename="../../src/appshell/internal/applicationuiactions.cpp" line="49"/>
         <source>Quit</source>
@@ -33896,6 +33916,18 @@ a échoué : %2</translation>
 </context>
 <context>
     <name>preferences</name>
+    <message>
+        <source>Enharmonic spelling</source>
+        <translation>Enharmonies</translation>
+    </message>
+    <message>
+        <source>Apply enharmonic changes to both pitch modes with the main shortcut</source>
+        <translation>Appliquer la correction enharmonique aux deux modes avec le raccourci principal</translation>
+    </message>
+    <message>
+        <source>Enable this option to restore the original behavior of the J and Ctrl+J shortcuts. This can be useful if you enter music in written pitch first and plan to edit a concert pitch version later. In most cases, leave this option disabled.</source>
+        <translation>Activez cette option pour rétablir le comportement d’origine des raccourcis J et Ctrl+J. Cette option peut être utile si vous saisissez d’abord la musique en sons écrits et prévoyez de retravailler ensuite la version en ut. Dans le cas général, laissez l'option désactivée.</translation>
+    </message>
     <message>
         <location filename="../../src/preferences/qml/MuseScore/Preferences/AdvancedPreferencesPage.qml" line="69"/>
         <source>Preference</source>

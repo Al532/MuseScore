@@ -28,6 +28,7 @@
 #include "muse_framework_config.h"
 
 #include "modularity/ioc.h"
+#include "notation/inotationconfiguration.h"
 #include "project/iprojectsession.h"
 #include "extensions/iextensionsregister.h"
 #include "global/iglobalconfiguration.h"
@@ -61,6 +62,7 @@ public:
     muse::GlobalInject<muse::update::IUpdateConfiguration> updateConfiguration;
     muse::GlobalInject<IAppShellConfiguration> configuration;
     muse::GlobalInject<muse::IGlobalConfiguration> globalConfiguration;
+    muse::GlobalInject<notation::INotationConfiguration> notationConfiguration;
     muse::GlobalInject<project::IProjectConfiguration> projectConfiguration;
     muse::GlobalInject<muse::extensions::IExtensionsRegister> extensionsRegister;
 #ifdef MUSE_MODULE_MUSESAMPLER
@@ -81,6 +83,7 @@ public:
 
 private:
     void setupConnections();
+    void updateEnharmonicSpellingDescription();
 
     bool isMuseSamplerModuleAdded() const;
 

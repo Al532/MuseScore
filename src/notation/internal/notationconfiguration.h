@@ -81,6 +81,10 @@ public:
     void setPartStyleFilePath(const muse::io::path_t& path) override;
     muse::async::Channel<muse::io::path_t> partStyleFilePathChanged() const override;
 
+    bool useLegacyEnharmonicShortcuts() const override;
+    void setUseLegacyEnharmonicShortcuts(bool enabled) override;
+    muse::async::Notification useLegacyEnharmonicShortcutsChanged() const override;
+
     NoteInputMethod defaultNoteInputMethod() const override;
     void setDefaultNoteInputMethod(NoteInputMethod method) override;
     muse::async::Notification defaultNoteInputMethodChanged() const override;
@@ -187,6 +191,7 @@ public:
 
 private:
 
+    muse::async::Notification m_useLegacyEnharmonicShortcutsChanged;
     muse::async::Notification m_defaultNoteInputMethodChanged;
     muse::async::Notification m_addAccidentalDotsArticulationsToNextNoteEnteredChanged;
     muse::async::Notification m_tupletCommandsSelectedDurationAsChanged;
