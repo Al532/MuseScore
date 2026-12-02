@@ -287,9 +287,10 @@ struct StaffImplodeExplodeModeContract {
 };
 
 struct EnharmonicSpellingModeContract {
-    static constexpr EnumTable<EnharmonicSpellingMode, 2> table { {
+    static constexpr EnumTable<EnharmonicSpellingMode, 3> table { {
         { "both", EnharmonicSpellingMode::Both, "concert and transposed pitch" },
         { "current", EnharmonicSpellingMode::Current, "current pitch mode only" },
+        { "follow-display-mode", EnharmonicSpellingMode::FollowDisplayMode, "follow the displayed pitch mode" },
     } };
 };
 

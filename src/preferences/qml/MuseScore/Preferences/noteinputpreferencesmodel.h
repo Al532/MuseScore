@@ -49,6 +49,10 @@ class NoteInputPreferencesModel : public QObject, public muse::Contextable, publ
     Q_PROPERTY(
         bool useNoteInputCursorInInputByDuration READ useNoteInputCursorInInputByDuration WRITE setUseNoteInputCursorInInputByDuration NOTIFY useNoteInputCursorInInputByDurationChanged)
 
+    Q_PROPERTY(bool useLegacyEnharmonicShortcuts READ useLegacyEnharmonicShortcuts WRITE setUseLegacyEnharmonicShortcuts
+               NOTIFY useLegacyEnharmonicShortcutsChanged)
+    Q_PROPERTY(QString enharmonicShortcutDescription READ enharmonicShortcutDescription NOTIFY useLegacyEnharmonicShortcutsChanged)
+
     Q_PROPERTY(bool midiInputEnabled READ midiInputEnabled WRITE setMidiInputEnabled NOTIFY midiInputEnabledChanged)
     Q_PROPERTY(
         bool startNoteInputAtSelectedNoteRestWhenPressingMidiKey READ startNoteInputAtSelectedNoteRestWhenPressingMidiKey WRITE setStartNoteInputAtSelectedNoteRestWhenPressingMidiKey NOTIFY startNoteInputAtSelectedNoteRestWhenPressingMidiKeyChanged)
@@ -100,6 +104,8 @@ public:
     int tupletCommandsSelectedDurationAs() const;
     bool useNoteInputCursorInInputByDuration() const;
 
+    bool useLegacyEnharmonicShortcuts() const;
+    QString enharmonicShortcutDescription() const;
     bool midiInputEnabled() const;
     bool startNoteInputAtSelectedNoteRestWhenPressingMidiKey() const;
     bool advanceToNextNoteOnKeyRelease() const;
@@ -127,6 +133,7 @@ public slots:
     void setTupletCommandsSelectedDurationAs(int value);
     void setUseNoteInputCursorInInputByDuration(bool value);
 
+    void setUseLegacyEnharmonicShortcuts(bool value);
     void setMidiInputEnabled(bool value);
     void setStartNoteInputAtSelectedNoteRestWhenPressingMidiKey(bool value);
     void setAdvanceToNextNoteOnKeyRelease(bool value);
@@ -154,6 +161,7 @@ signals:
     void tupletCommandsSelectedDurationAsChanged(int value);
     void useNoteInputCursorInInputByDurationChanged(bool value);
 
+    void useLegacyEnharmonicShortcutsChanged();
     void midiInputEnabledChanged(bool value);
     void startNoteInputAtSelectedNoteRestWhenPressingMidiKeyChanged(bool value);
     void advanceToNextNoteOnKeyReleaseChanged(bool value);

@@ -27,6 +27,7 @@
 
 #include "modularity/ioc.h"
 #include "global/iglobalconfiguration.h"
+#include "notation/inotationconfiguration.h"
 #include "project/iprojectsession.h"
 #include "ui/imainwindow.h"
 #include "ui/inavigationcontroller.h"
@@ -43,6 +44,7 @@ class AppMenuModel : public muse::uicomponents::AbstractMenuModel
 public:
     muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
     muse::GlobalInject<muse::IGlobalConfiguration> globalConfiguration;
+    muse::GlobalInject<notation::INotationConfiguration> notationConfiguration;
     muse::ContextInject<mu::project::IProjectSession> projectSession = { this };
     muse::ContextInject<muse::ui::IMainWindow> mainWindow = { this };
     muse::ContextInject<muse::ui::INavigationController> navigationController = { this };
@@ -55,6 +57,7 @@ public:
 
 private:
     void setupConnections();
+    void updateEnharmonicSpellingDescription();
 
     muse::uicomponents::MenuItem* makeFileMenu();
     muse::uicomponents::MenuItem* makeEditMenu();

@@ -619,6 +619,7 @@ static const std::vector<CommandInfo> s_commandInfos = {
     makeCommandInfo<RespellPitchesSharpsCommand>(),
     makeCommandInfo<RespellPitchesFlatsCommand>(),
     makeCommandInfo<ChangeEnharmonicSpellingCommand>(),
+    makeCommandInfo<ChangeEnharmonicSpellingDefaultCommand>(),
     makeCommandInfo<ChangeEnharmonicSpellingBothCommand>(),
     makeCommandInfo<ChangeEnharmonicSpellingCurrentCommand>(),
 

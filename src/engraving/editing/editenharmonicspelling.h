@@ -36,7 +36,7 @@ public:
     static void spell(Score* score);
     static void spellMidiMelody(Score* score, Note* note);
     static void spellWithSharpsOrFlats(Score* score, Prefer prefer);
-    static void changeEnharmonicSpelling(Score* score, bool both);
+    static void changeEnharmonicSpelling(Score* score, bool both, bool currentOnlyInTransposedPitch = false);
 
     static int bestEnharmonicFit(const std::vector<int> tpcs, Key key);
 };
