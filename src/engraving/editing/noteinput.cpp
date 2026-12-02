@@ -23,11 +23,8 @@
 #include "noteinput.h"
 
 #include <algorithm>
-#include <array>
-#include <cstdlib>
 #include <iterator>
 #include <optional>
-#include <tuple>
 
 #include "translation.h"
 
@@ -594,68 +591,6 @@ Note* NoteInput::addPitchToChord(Transaction& tx, Score* score, NoteVal& nval, C
     return note;
 }
 
-struct ChordSpellingPitch {
-    int displayedTpc;
-    int otherTpc;
-};
-
-static int enharmonicClass(int tpc)
-{
-    return (tpc % TPC_DELTA_ENHARMONIC + TPC_DELTA_ENHARMONIC) % TPC_DELTA_ENHARMONIC;
-}
-
-static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPitch>& pitches, Key key, int homonymPenalty = 4,
-                                              double keyInfluence = 0.5)
-{
-    std::array<bool, TPC_DELTA_ENHARMONIC> present {};
-    for (const auto& pitch : pitches) {
-        present[enharmonicClass(pitch.displayedTpc)] = true;
-    }
-
-    const double keyTarget = double(Tpc::TPC_D) + int(key) * keyInfluence;
-    std::optional<std::tuple<int, double, int> > best;
-    for (int start = Tpc::TPC_F_BB; start <= Tpc::TPC_B_SS; ++start) {
-        if (!present[enharmonicClass(start)]) {
-            continue;
-        }
-
-        int end = start;
-        int homonyms = 0;
-        for (int tpc = start; tpc < start + TPC_DELTA_ENHARMONIC; ++tpc) {
-            if (!present[enharmonicClass(tpc)]) {
-                continue;
-            }
-            end = tpc;
-            // Notes seven TPC positions apart have the same letter name.
-            if (tpc - start >= TPC_DELTA_SEMITONE && present[enharmonicClass(tpc - TPC_DELTA_SEMITONE)]) {
-                ++homonyms;
-            }
-        }
-        if (end > Tpc::TPC_B_SS) {
-            continue;
-        }
-
-        const bool valid = std::all_of(pitches.begin(), pitches.end(), [start](const ChordSpellingPitch& pitch) {
-            const int tpc = start + enharmonicClass(pitch.displayedTpc - start);
-            return tpcIsValid(pitch.otherTpc + tpc - pitch.displayedTpc);
-        });
-        if (!valid) {
-            continue;
-        }
-
-        // Break ties by closeness to the key signature, then by preferring flats.
-        const auto score = std::make_tuple(end - start + homonyms * homonymPenalty,
-                                           std::abs((start + end) / 2.0 - keyTarget), start);
-        if (!best || score < *best) {
-            best = score;
-        }
-    }
-    if (!best) {
-        return std::nullopt;
-    }
-    return std::get<2>(*best);
-}
-
 static void respellMidiNote(Score* score, Note* enteredNote, bool addToChord)
 {
     Chord* chord = enteredNote->chord();
@@ -702,26 +637,7 @@ static void respellMidiNote(Score* score, Note* enteredNote, bool addToChord)
         return;
     }
 
-    std::vector<ChordSpellingPitch> pitches;
-    pitches.reserve(notes.size());
-    for (const Note* note : notes) {
-        pitches.push_back(concertPitch ? ChordSpellingPitch { note->tpc1(), note->tpc2() }
-                                       : ChordSpellingPitch { note->tpc2(), note->tpc1() });
-    }
-
-    const auto start = chordSpellingWindow(pitches, key, score->style().styleI(Sid::midiChordHomonymPenalty),
-                                           score->style().styleD(Sid::midiChordKeyInfluence));
-    if (!start) {
-        return;
-    }
-
-    for (Note* note : notes) {
-        const int tpc = note->tpc();
-        const int delta = *start + enharmonicClass(tpc - *start) - tpc;
-        if (delta) {
-            EditNote::undoChangePitch(score, note, note->pitch(), note->tpc1() + delta, note->tpc2() + delta);
-        }
-    }
+    EditEnharmonicSpelling::spellMidiChord(score, chord, key, concertPitch);
 }
 
 Note* NoteInput::addMidiPitch(Transaction& tx, Score* score, int pitch, bool addFlag, bool allowTransposition, bool contextualSpelling)
