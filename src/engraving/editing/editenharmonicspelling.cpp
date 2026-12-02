@@ -32,6 +32,7 @@
 #include <optional>
 #include <tuple>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "editnote.h"
@@ -666,39 +667,67 @@ void EditEnharmonicSpelling::spellWithSharpsOrFlats(Score* score, Prefer prefer)
     }
 }
 
+static bool isEnharmonicCycleSpelling(int tpc)
+{
+    return tpc != Tpc::TPC_F_BB && tpc != Tpc::TPC_C_BB && tpc != Tpc::TPC_E_SS && tpc != Tpc::TPC_B_SS;
+}
+
 static int nextSingleEnharmonic(int tpc, int origin)
 {
     const bool downward = origin == Tpc::TPC_C_B || origin == Tpc::TPC_C
                           || origin == Tpc::TPC_F_B || origin == Tpc::TPC_F;
-    const int delta = downward ? TPC_DELTA_ENHARMONIC : -TPC_DELTA_ENHARMONIC;
-    const int candidate = tpc + delta;
-    if (candidate >= Tpc::TPC_F_BB && candidate <= Tpc::TPC_B_SS) {
-        return candidate;
+    const auto order = [origin, downward](int candidate) {
+        const int distance = downward ? candidate - origin : origin - candidate;
+        // Keep the original direction when two alternatives need equally many accidentals.
+        return std::tuple { std::abs(int(tpc2alter(candidate))), distance < 0, distance };
+    };
+
+    int first = origin;
+    while (first - TPC_DELTA_ENHARMONIC >= Tpc::TPC_F_BB) {
+        first -= TPC_DELTA_ENHARMONIC;
+    }
+    if (first < Tpc::TPC_F_BB) {
+        first += TPC_DELTA_ENHARMONIC;
     }
 
-    int wrapped = tpc;
-    while (wrapped - delta >= Tpc::TPC_F_BB && wrapped - delta <= Tpc::TPC_B_SS) {
-        wrapped -= delta;
+    int firstAlternative = Tpc::TPC_INVALID;
+    int next = Tpc::TPC_INVALID;
+    for (int candidate = first; candidate <= Tpc::TPC_B_SS; candidate += TPC_DELTA_ENHARMONIC) {
+        if (candidate == origin || !isEnharmonicCycleSpelling(candidate)) {
+            continue;
+        }
+        if (firstAlternative == Tpc::TPC_INVALID || order(candidate) < order(firstAlternative)) {
+            firstAlternative = candidate;
+        }
+        if ((tpc == origin || order(tpc) < order(candidate))
+            && (next == Tpc::TPC_INVALID || order(candidate) < order(next))) {
+            next = candidate;
+        }
     }
-    return wrapped;
+    if (next != Tpc::TPC_INVALID) {
+        return next;
+    }
+    return isEnharmonicCycleSpelling(origin) || firstAlternative == Tpc::TPC_INVALID ? origin : firstAlternative;
 }
 
 static int chordEnharmonicDelta(const std::vector<Note*>& notes, bool both)
 {
     int bestDelta = 0;
-    int bestCost = std::numeric_limits<int>::max();
+    std::pair<int, int> bestCost { std::numeric_limits<int>::max(), 0 };
     for (int delta : { -TPC_DELTA_ENHARMONIC, TPC_DELTA_ENHARMONIC }) {
-        int cost = 0;
+        std::pair<int, int> cost { 0, 0 };
         bool valid = true;
         for (const Note* note : notes) {
             const int candidate = note->tpc() + delta;
             if (candidate < Tpc::TPC_F_BB || candidate > Tpc::TPC_B_SS
+                || !isEnharmonicCycleSpelling(candidate)
                 || (both && !tpcIsValid((note->concertPitch() ? note->tpc2() : note->tpc1()) + delta))) {
                 valid = false;
                 break;
             }
             const int accidental = int(tpc2alter(candidate));
-            cost += accidental * accidental;
+            cost.first += std::abs(accidental) == 2;
+            cost.second += accidental * accidental;
         }
         if (valid && cost < bestCost) {
             bestDelta = delta;
@@ -758,7 +787,15 @@ void EditEnharmonicSpelling::changeEnharmonicSpelling(Score* score, bool both, b
         if (notes.size() == 1) {
             delta = nextSingleEnharmonic(current, cycle.origin) - current;
         } else if (current != cycle.origin) {
-            delta = cycle.origin - current;
+            const int toOrigin = cycle.origin - current;
+            const bool canReturnToOrigin = std::all_of(notes.begin(), notes.end(), [toOrigin](const Note* note) {
+                return isEnharmonicCycleSpelling(note->tpc() + toOrigin);
+            });
+            if (canReturnToOrigin) {
+                delta = toOrigin;
+            } else {
+                delta = chordEnharmonicDelta(notes, updateBothSpellings);
+            }
         } else {
             delta = chordEnharmonicDelta(notes, updateBothSpellings);
         }
