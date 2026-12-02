@@ -30,6 +30,9 @@
 #include "dom/note.h"
 #include "dom/utils.h"
 #include "dom/chord.h"
+#include "dom/instrument.h"
+#include "dom/key.h"
+#include "dom/pitchspelling.h"
 #include "dom/keysig.h"
 #include "dom/hook.h"
 #include "dom/part.h"
@@ -78,6 +81,57 @@ void ModifyDom::connectTremolo(Measure* m)
     m->connectTremolo();
 }
 
+static void loadCourtesyAccidentals(const mu::engraving::Measure* measure, const mu::engraving::TrackRange& tracks,
+                                    mu::engraving::AccidentalState& state)
+{
+    using namespace mu::engraving;
+    const int lookback = measure->score()->style().styleI(Sid::courtesyAccidentalMeasures);
+    if (lookback <= 0) {
+        return;
+    }
+
+    const Measure* first = measure;
+    for (int i = 0; i < lookback && first->prevMeasure(); ++i) {
+        first = first->prevMeasure();
+    }
+
+    const auto rememberChord = [&state](const Chord* chord) {
+        for (const Note* note : chord->notes()) {
+            if (!note->hidden() && note->centOffset() == 0.0 && tpcIsValid(note->tpc())) {
+                state.rememberCourtesyAccidental(absStep(note->tpc(), note->epitch()), tpc2alter(note->tpc()));
+            }
+        }
+    };
+    for (const Measure* previous = first; previous && previous != measure; previous = previous->nextMeasure()) {
+        for (const Segment& segment : previous->segments()) {
+            if (segment.isJustType(SegmentType::KeySig)) {
+                for (track_idx_t track = tracks.startTrack; track < tracks.endTrack; track += VOICES) {
+                    const KeySig* key = item_cast<KeySig*>(segment.element(track));
+                    if (key && !key->generated()) {
+                        state.clearCourtesyAccidentals();
+                        break;
+                    }
+                }
+            } else if (segment.isJustType(SegmentType::ChordRest)) {
+                for (track_idx_t track = tracks.startTrack; track < tracks.endTrack; ++track) {
+                    const Chord* chord = item_cast<Chord*>(segment.element(track), CastMode::MAYBE_BAD);
+                    if (!chord || !chord->staff()->isPitchedStaff(chord->tick())
+                        || chord->originPart()->instrument(chord->tick())->useDrumset()) {
+                        continue;
+                    }
+                    for (const Chord* grace : chord->graceNotesBefore()) {
+                        rememberChord(grace);
+                    }
+                    rememberChord(chord);
+                    for (const Chord* grace : chord->graceNotesAfter()) {
+                        rememberChord(grace);
+                    }
+                }
+            }
+        }
+    }
+}
+
 void ModifyDom::cmdUpdateNotes(const Measure* measure, const DomAccessor& dom)
 {
     for (staff_idx_t staffIdx = 0; staffIdx < dom.nstaves(); ++staffIdx) {
@@ -110,6 +164,7 @@ void ModifyDom::cmdUpdateNotes(const Measure* measure, const DomAccessor& dom)
         }
 
         const TrackRange trackRange = staff->part()->trackRange();
+        loadCourtesyAccidentals(measure, trackRange, as);
         track_idx_t mainTrack = staffIdx * VOICES;
 
         for (const Segment& segment : measure->segments()) {
@@ -118,6 +173,13 @@ void ModifyDom::cmdUpdateNotes(const Measure* measure, const DomAccessor& dom)
                 if (ks) {
                     Fraction tick = segment.tick();
                     as.init(staff->keySigEvent(tick));
+                }
+                for (track_idx_t track = trackRange.startTrack; track < trackRange.endTrack; track += VOICES) {
+                    const KeySig* key = item_cast<KeySig*>(segment.element(track));
+                    if (key && !key->generated()) {
+                        as.clearCourtesyAccidentals();
+                        break;
+                    }
                 }
             } else if (segment.isJustType(SegmentType::ChordRest)) {
                 for (track_idx_t t = trackRange.startTrack; t < trackRange.endTrack; ++t) {
