@@ -350,7 +350,8 @@ Note* NotationMidiInput::addNoteToScore(const muse::midi::Event& e)
     bool addToChord = !m_activeMidiPitches.empty();
 
     // holding shift while inputting midi will add the new pitch to the prior existing chord
-    if (QGuiApplication::queryKeyboardModifiers() & Qt::ShiftModifier) {
+    const bool shift = QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ShiftModifier);
+    if (shift) {
         EngravingItem* cr = is.lastSegment()->element(is.track());
         if (cr && cr->isChord()) {
             addToChord = true;
@@ -358,7 +359,7 @@ Note* NotationMidiInput::addNoteToScore(const muse::midi::Event& e)
     }
 
     Note* note = NoteInput::addMidiPitch(sc->transactionManager()->currentOrDummyTransaction(), sc, pitch,
-                                         addToChord, configuration()->midiUseWrittenPitch().val);
+                                         addToChord, configuration()->midiUseWrittenPitch().val, /*contextualSpelling*/ !shift);
 
     m_activeMidiPitches.push_back(pitch);
 

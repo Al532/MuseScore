@@ -23,8 +23,11 @@
 #include "editenharmonicspelling.h"
 
 #include <algorithm>
+#include <iterator>
 #include <vector>
 
+#include "editnote.h"
+#include "navigation.h"
 #include "transpose.h"
 
 #include "../dom/chord.h"
@@ -216,6 +219,70 @@ static constexpr int penalty(int lof1, int lof2, int k)
         penalty += intervalPenalty[distance];
     }
     return penalty;
+}
+
+static int bestContextualTpc(int pitchClass, int current, int previous, int next, int key)
+{
+    const auto supported = [](int tpc) {
+        return tpc >= 0 && tpc < int(std::size(enharmonicSpelling[0]));
+    };
+    if (!supported(current) || (!supported(previous) && !supported(next))) {
+        return current;
+    }
+
+    const auto transitionPenalty = [key, supported](int neighbor, int candidate) {
+        return supported(neighbor) ? penalty(neighbor, candidate, key) : 0;
+    };
+
+    // The existing notes are fixed, so only intervals touching the new note can change the score.
+    int best = current;
+    int bestScore = transitionPenalty(previous, current) + transitionPenalty(next, current);
+    for (const int* table : { tab1, tab2 }) {
+        for (int candidate : { table[pitchClass * 2], table[pitchClass * 2 + 1] }) {
+            const int score = transitionPenalty(previous, candidate) + transitionPenalty(next, candidate);
+            if (score < bestScore) {
+                best = candidate;
+                bestScore = score;
+            }
+        }
+    }
+    return best;
+}
+
+void EditEnharmonicSpelling::spellMidiMelody(Score* score, Note* note)
+{
+    const Chord* chord = note->chord();
+    const Staff* staff = chord->staff();
+    const int key = int(staff->concertKey(chord->tick())) - int(Key::MIN);
+    if (key < 0 || key >= int(Key::NUM_OF)) {
+        return;
+    }
+
+    const auto melodyTpc = [](const ChordRest* neighbor) {
+        if (!neighbor || !neighbor->isChord()) {
+            return int(Tpc::TPC_INVALID);
+        }
+        const auto& notes = toChord(neighbor)->notes();
+        if (notes.empty()) {
+            return int(Tpc::TPC_INVALID);
+        }
+        const int spelling = notes.front()->tpc1();
+        return std::all_of(notes.begin(), notes.end(), [spelling](const Note* other) {
+            return other->tpc1() == spelling;
+        }) ? spelling : int(Tpc::TPC_INVALID);
+    };
+
+    ChordRestNavigateOptions options;
+    options.skipGrace = true;
+    options.disableOverRepeats = true;
+    const int previous = melodyTpc(Navigation::prevChordRest(chord, options));
+    const int next = melodyTpc(Navigation::nextChordRest(chord, options));
+    const int tpc = bestContextualTpc(note->pitch() % 12, note->tpc1(), previous, next, key);
+    if (tpc != note->tpc1()) {
+        Interval interval = staff->transpose(chord->tick());
+        interval.flip();
+        EditNote::undoChangePitch(score, note, note->pitch(), tpc, Transpose::transposeTpc(tpc, interval, true));
+    }
 }
 
 static int computeWindow(const std::vector<Note*>& notes, int start, int end)
