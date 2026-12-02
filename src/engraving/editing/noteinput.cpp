@@ -604,17 +604,16 @@ static int enharmonicClass(int tpc)
     return (tpc % TPC_DELTA_ENHARMONIC + TPC_DELTA_ENHARMONIC) % TPC_DELTA_ENHARMONIC;
 }
 
-static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPitch>& pitches, Key key)
+static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPitch>& pitches, Key key, int homonymPenalty = 4,
+                                              double keyInfluence = 0.5)
 {
     std::array<bool, TPC_DELTA_ENHARMONIC> present {};
     for (const auto& pitch : pitches) {
         present[enharmonicClass(pitch.displayedTpc)] = true;
     }
 
-    constexpr int HOMONYM_PENALTY = 4;
-    // With twice the midpoint and twice the key target, we can compare distances exactly.
-    const int keyTarget = 2 * Tpc::TPC_D + int(key);
-    std::optional<std::tuple<int, int, int> > best;
+    const double keyTarget = double(Tpc::TPC_D) + int(key) * keyInfluence;
+    std::optional<std::tuple<int, double, int> > best;
     for (int start = Tpc::TPC_F_BB; start <= Tpc::TPC_B_SS; ++start) {
         if (!present[enharmonicClass(start)]) {
             continue;
@@ -645,8 +644,8 @@ static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPit
         }
 
         // Break ties by closeness to the key signature, then by preferring flats.
-        const auto score = std::make_tuple(end - start + homonyms * HOMONYM_PENALTY,
-                                           std::abs(start + end - keyTarget), start);
+        const auto score = std::make_tuple(end - start + homonyms * homonymPenalty,
+                                           std::abs((start + end) / 2.0 - keyTarget), start);
         if (!best || score < *best) {
             best = score;
         }
@@ -710,7 +709,8 @@ static void respellMidiNote(Score* score, Note* enteredNote, bool addToChord)
                                        : ChordSpellingPitch { note->tpc2(), note->tpc1() });
     }
 
-    const auto start = chordSpellingWindow(pitches, key);
+    const auto start = chordSpellingWindow(pitches, key, score->style().styleI(Sid::midiChordHomonymPenalty),
+                                           score->style().styleD(Sid::midiChordKeyInfluence));
     if (!start) {
         return;
     }

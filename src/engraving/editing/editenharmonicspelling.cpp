@@ -24,6 +24,9 @@
 
 #include <algorithm>
 #include <iterator>
+#include <limits>
+#include <map>
+#include <unordered_set>
 #include <vector>
 
 #include "editnote.h"
@@ -204,24 +207,25 @@ static constexpr int enharmonicSpelling[15][34] = {
     }
 };
 
-static constexpr int penalty(int lof1, int lof2, int k)
+static constexpr int penalty(int lof1, int lof2, int k, int keyWeight = 4, int intervalWeight = 1)
 {
     IF_ASSERT_FAILED((k >= 0 && k < 15)) {
         return 0;
     }
     assert(lof1 >= 0 && lof1 < 34);
     assert(lof2 >= 0 && lof2 < 34);
-    int penalty  = enharmonicSpelling[k][lof1] * 4 + enharmonicSpelling[k][lof2] * 4;
+    int penalty = (enharmonicSpelling[k][lof1] + enharmonicSpelling[k][lof2]) * keyWeight;
     int distance = lof2 > lof1 ? lof2 - lof1 : lof1 - lof2;
     if (distance > 12) {
-        penalty += 3;
+        penalty += 3 * intervalWeight;
     } else {
-        penalty += intervalPenalty[distance];
+        penalty += intervalPenalty[distance] * intervalWeight;
     }
     return penalty;
 }
 
-static int bestContextualTpc(int pitchClass, int current, int previous, int next, int key)
+static int bestContextualTpc(int pitchClass, int current, int previous, int next, int key,
+                             int keyWeight = 4, int intervalWeight = 1)
 {
     const auto supported = [](int tpc) {
         return tpc >= 0 && tpc < int(std::size(enharmonicSpelling[0]));
@@ -230,8 +234,8 @@ static int bestContextualTpc(int pitchClass, int current, int previous, int next
         return current;
     }
 
-    const auto transitionPenalty = [key, supported](int neighbor, int candidate) {
-        return supported(neighbor) ? penalty(neighbor, candidate, key) : 0;
+    const auto transitionPenalty = [key, keyWeight, intervalWeight, supported](int neighbor, int candidate) {
+        return supported(neighbor) ? penalty(neighbor, candidate, key, keyWeight, intervalWeight) : 0;
     };
 
     // The existing notes are fixed, so only intervals touching the new note can change the score.
@@ -277,7 +281,9 @@ void EditEnharmonicSpelling::spellMidiMelody(Score* score, Note* note)
     options.disableOverRepeats = true;
     const int previous = melodyTpc(Navigation::prevChordRest(chord, options));
     const int next = melodyTpc(Navigation::nextChordRest(chord, options));
-    const int tpc = bestContextualTpc(note->pitch() % 12, note->tpc1(), previous, next, key);
+    const int tpc = bestContextualTpc(note->pitch() % 12, note->tpc1(), previous, next, key,
+                                     score->style().styleI(Sid::midiMelodicKeyWeight),
+                                     score->style().styleI(Sid::midiMelodicIntervalWeight));
     if (tpc != note->tpc1()) {
         Interval interval = staff->transpose(chord->tick());
         interval.flip();
@@ -493,30 +499,58 @@ void EditEnharmonicSpelling::spellWithSharpsOrFlats(Score* score, Prefer prefer)
     }
 }
 
+static int nextSingleEnharmonic(int tpc, int origin)
+{
+    const bool downward = origin == Tpc::TPC_C_B || origin == Tpc::TPC_C
+                          || origin == Tpc::TPC_F_B || origin == Tpc::TPC_F;
+    const int delta = downward ? TPC_DELTA_ENHARMONIC : -TPC_DELTA_ENHARMONIC;
+    const int candidate = tpc + delta;
+    if (candidate >= Tpc::TPC_F_BB && candidate <= Tpc::TPC_B_SS) {
+        return candidate;
+    }
+
+    int wrapped = tpc;
+    while (wrapped - delta >= Tpc::TPC_F_BB && wrapped - delta <= Tpc::TPC_B_SS) {
+        wrapped -= delta;
+    }
+    return wrapped;
+}
+
+static int chordEnharmonicDelta(const std::vector<Note*>& notes, bool both)
+{
+    int bestDelta = 0;
+    int bestCost = std::numeric_limits<int>::max();
+    for (int delta : { -TPC_DELTA_ENHARMONIC, TPC_DELTA_ENHARMONIC }) {
+        int cost = 0;
+        bool valid = true;
+        for (const Note* note : notes) {
+            const int candidate = note->tpc() + delta;
+            if (candidate < Tpc::TPC_F_BB || candidate > Tpc::TPC_B_SS
+                || (both && !tpcIsValid((note->concertPitch() ? note->tpc2() : note->tpc1()) + delta))) {
+                valid = false;
+                break;
+            }
+            const int accidental = int(tpc2alter(candidate));
+            cost += accidental * accidental;
+        }
+        if (valid && cost < bestCost) {
+            bestDelta = delta;
+            bestCost = cost;
+        }
+    }
+    return bestDelta;
+}
+
 void EditEnharmonicSpelling::changeEnharmonicSpelling(Score* score, bool both)
 {
     IF_ASSERT_FAILED(score) {
         return;
     }
 
-    static constexpr int tpcTable[36] = {
-        26, 14,  2,        // 60  B#   C   Dbb
-        21, 21,  9,        // 61  C#   C#  Db
-        28, 16,  4,        // 62  C##  D   Ebb
-        23, 23, 11,        // 63  D#   D#  Eb
-        30, 18,  6,        // 64  D##  E   Fb
-        25, 13,  1,        // 65  E#   F   Gbb
-        20, 20,  8,        // 66  F#   F#  Gb
-        27, 15,  3,        // 67  F##  G   Abb
-        22, 22, 10,        // 68  G#   G#  Ab
-        29, 17,  5,        // 69  G##  A   Bbb
-        24, 24, 12,        // 70  A#   A#  Bb
-        31, 19,  7,        // 71  A##  B   Cb
-    };
-
-    std::vector<Note*> notes = score->selection().uniqueNotes();
-    for (Note* note : notes) {
-        Staff* staff = note->staff();
+    Selection& selection = score->selection();
+    std::map<Chord*, std::vector<Note*> > groups;
+    for (Note* note : selection.uniqueNotes(muse::nidx, /*tied*/ false)) {
+        const Staff* staff = note->staff();
         if (note->originPart()->instrument(note->tick())->useDrumset()) {
             continue;
         }
@@ -531,27 +565,54 @@ void EditEnharmonicSpelling::changeEnharmonicSpelling(Score* score, bool both)
             continue;
         }
 
-        int tpc = note->tpc();
-        for (int i = 0; i < 36; ++i) {
-            if (tpcTable[i] != tpc) {
-                continue;
-            }
+        groups[note->chord()].push_back(note);
+    }
 
-            if ((i % 3) < 2) {
-                tpc = tpcTable[i] == tpcTable[i + 1] ? tpcTable[i + 2] : tpcTable[i + 1];
-            } else {
-                tpc = tpcTable[i - 2];
-            }
-            break;
+    std::unordered_set<const Note*> changed;
+    for (const auto& group : groups) {
+        const auto& notes = group.second;
+        if (std::any_of(notes.begin(), notes.end(), [&changed](const Note* note) {
+            return note->centOffset() != 0.0 || !tpcIsValid(note->tpc()) || changed.count(note);
+        })) {
+            continue;
         }
 
-        note->undoSetTpc(tpc);
-        if (both || staff->part()->instrument(note->chord()->tick())->transpose().isZero()) {
-            int transposedTpc = note->transposeTpc(tpc);
-            if (note->concertPitch()) {
-                note->undoChangeProperty(Pid::TPC2, transposedTpc);
-            } else {
-                note->undoChangeProperty(Pid::TPC1, transposedTpc);
+        Note* first = notes.front();
+        const int current = first->tpc();
+        auto& cycle = selection.enharmonicCycle(first);
+        const bool continuing = cycle.last == current && cycle.both == both;
+        if (!continuing) {
+            cycle = { current, current, both };
+        }
+
+        int delta = 0;
+        if (notes.size() == 1) {
+            delta = nextSingleEnharmonic(current, cycle.origin) - current;
+        } else if (current != cycle.origin) {
+            delta = cycle.origin - current;
+        } else {
+            delta = chordEnharmonicDelta(notes, both);
+        }
+
+        if (delta == 0) {
+            continue;
+        }
+
+        cycle.last = current + delta;
+        for (Note* note : notes) {
+            const int tpc = note->tpc() + delta;
+            for (Note* tied : note->tiedNotes()) {
+                if (!changed.insert(tied).second) {
+                    continue;
+                }
+                tied->undoSetTpc(tpc);
+                if (both || tied->staff()->part()->instrument(tied->tick())->transpose().isZero()) {
+                    const int otherTpc = tied->concertPitch() ? tied->tpc2() : tied->tpc1();
+                    const int transposedTpc = notes.size() > 1 ? otherTpc + delta : tied->transposeTpc(tpc);
+                    if (tpcIsValid(transposedTpc)) {
+                        tied->undoChangeProperty(tied->concertPitch() ? Pid::TPC2 : Pid::TPC1, transposedTpc);
+                    }
+                }
             }
         }
     }

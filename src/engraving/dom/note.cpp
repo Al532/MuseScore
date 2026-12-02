@@ -2240,11 +2240,14 @@ void Note::updateAccidental(AccidentalState* as)
             LOGD("error accidentalVal()");
             return;
         }
+        const bool sameTiedPitch = tieBackNonPartial() && m_tieBack->startNote()->tpc1() == tpc1();
+        const bool courtesy = !hidden() && !sameTiedPitch && as->takeCourtesyAccidental(eAbsLine, accVal);
+        bool showCourtesy = false;
         if ((accVal != absLineAccVal) || hidden() || as->tieContext(eAbsLine) || as->forceRestateAccidental(eAbsLine)) {
             as->setAccidentalVal(eAbsLine, accVal, m_tieBack != 0 && m_accidental == 0);
             acci = Accidental::value2subtype(accVal);
             // if previous tied note has same tpc, don't show accidental
-            if (tieBackNonPartial() && m_tieBack->startNote()->tpc1() == tpc1()) {
+            if (sameTiedPitch) {
                 acci = AccidentalType::NONE;
             } else if (acci == AccidentalType::NONE) {
                 acci = AccidentalType::NATURAL;
@@ -2254,17 +2257,39 @@ void Note::updateAccidental(AccidentalState* as)
                 acci = AccidentalType::NATURAL;
             }
         }
+        if (acci == AccidentalType::NONE && courtesy) {
+            acci = Accidental::value2subtype(accVal);
+            if (acci == AccidentalType::NONE) {
+                acci = AccidentalType::NATURAL;
+            }
+            showCourtesy = true;
+        }
+
         if (acci != AccidentalType::NONE && !m_hidden) {
-            if (m_accidental == 0) {
+            const AccidentalBracket courtesyBracket = showCourtesy && style().styleB(Sid::parenthesizeCourtesyAccidentals)
+                                                      ? AccidentalBracket::PARENTHESIS : AccidentalBracket::NONE;
+            if (m_accidental == nullptr) {
                 Accidental* a = Factory::createAccidental(this);
                 a->setAccidentalType(acci);
                 a->setVisible(visible());
+                a->setAutomaticCourtesy(showCourtesy);
+                a->setBracket(courtesyBracket);
                 score()->undoAddElement(a);
-            } else if (m_accidental->accidentalType() != acci) {
-                Accidental* a = m_accidental->clone();
-                a->setOwnershipParent(this);
-                a->setAccidentalType(acci);
-                score()->undoChangeElement(m_accidental, a);
+            } else {
+                const bool updateCourtesy = m_accidental->role() == AccidentalRole::AUTO
+                                            && (showCourtesy || m_accidental->isAutomaticCourtesy());
+                if (m_accidental->accidentalType() != acci
+                    || (updateCourtesy && (m_accidental->bracket() != courtesyBracket
+                                           || m_accidental->isAutomaticCourtesy() != showCourtesy))) {
+                    Accidental* a = m_accidental->clone();
+                    a->setOwnershipParent(this);
+                    a->setAccidentalType(acci);
+                    if (updateCourtesy) {
+                        a->setAutomaticCourtesy(showCourtesy);
+                        a->setBracket(courtesyBracket);
+                    }
+                    score()->undoChangeElement(m_accidental, a);
+                }
             }
         } else {
             if (m_accidental) {
