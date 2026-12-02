@@ -27,12 +27,14 @@
 namespace mu::engraving {
 enum class Key : signed char;
 enum class Prefer : char;
+class Note;
 class Score;
 
 class EditEnharmonicSpelling
 {
 public:
     static void spell(Score* score);
+    static void spellMidiMelody(Score* score, Note* note);
     static void spellWithSharpsOrFlats(Score* score, Prefer prefer);
     static void changeEnharmonicSpelling(Score* score, bool both);
 

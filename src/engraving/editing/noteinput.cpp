@@ -23,12 +23,16 @@
 #include "noteinput.h"
 
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <iterator>
+#include <optional>
 #include <tuple>
 
 #include "translation.h"
 
 #include "editmeasures.h"
+#include "editenharmonicspelling.h"
 #include "editnote.h"
 #include "inserttime.h"
 #include "mscoreview.h"
@@ -50,6 +54,7 @@
 #include "../dom/note.h"
 #include "../dom/noteval.h"
 #include "../dom/part.h"
+#include "../dom/pitchspelling.h"
 #include "../dom/range.h"
 #include "../dom/rest.h"
 #include "../dom/score.h"
@@ -589,14 +594,148 @@ Note* NoteInput::addPitchToChord(Transaction& tx, Score* score, NoteVal& nval, C
     return note;
 }
 
-//---------------------------------------------------------
-//   addMidiPitch
-//---------------------------------------------------------
+struct ChordSpellingPitch {
+    int displayedTpc;
+    int otherTpc;
+};
 
-Note* NoteInput::addMidiPitch(Transaction& tx, Score* score, int pitch, bool addFlag, bool allowTransposition)
+static int enharmonicClass(int tpc)
 {
-    NoteVal nval = noteVal(score, pitch, score->inputState().staffIdx(), allowTransposition);
-    return addPitch(tx, score, nval, addFlag);
+    return (tpc % TPC_DELTA_ENHARMONIC + TPC_DELTA_ENHARMONIC) % TPC_DELTA_ENHARMONIC;
+}
+
+static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPitch>& pitches, Key key)
+{
+    std::array<bool, TPC_DELTA_ENHARMONIC> present {};
+    for (const auto& pitch : pitches) {
+        present[enharmonicClass(pitch.displayedTpc)] = true;
+    }
+
+    constexpr int HOMONYM_PENALTY = 4;
+    // With twice the midpoint and twice the key target, we can compare distances exactly.
+    const int keyTarget = 2 * Tpc::TPC_D + int(key);
+    std::optional<std::tuple<int, int, int> > best;
+    for (int start = Tpc::TPC_F_BB; start <= Tpc::TPC_B_SS; ++start) {
+        if (!present[enharmonicClass(start)]) {
+            continue;
+        }
+
+        int end = start;
+        int homonyms = 0;
+        for (int tpc = start; tpc < start + TPC_DELTA_ENHARMONIC; ++tpc) {
+            if (!present[enharmonicClass(tpc)]) {
+                continue;
+            }
+            end = tpc;
+            // Notes seven TPC positions apart have the same letter name.
+            if (tpc - start >= TPC_DELTA_SEMITONE && present[enharmonicClass(tpc - TPC_DELTA_SEMITONE)]) {
+                ++homonyms;
+            }
+        }
+        if (end > Tpc::TPC_B_SS) {
+            continue;
+        }
+
+        const bool valid = std::all_of(pitches.begin(), pitches.end(), [start](const ChordSpellingPitch& pitch) {
+            const int tpc = start + enharmonicClass(pitch.displayedTpc - start);
+            return tpcIsValid(pitch.otherTpc + tpc - pitch.displayedTpc);
+        });
+        if (!valid) {
+            continue;
+        }
+
+        // Break ties by closeness to the key signature, then by preferring flats.
+        const auto score = std::make_tuple(end - start + homonyms * HOMONYM_PENALTY,
+                                           std::abs(start + end - keyTarget), start);
+        if (!best || score < *best) {
+            best = score;
+        }
+    }
+    if (!best) {
+        return std::nullopt;
+    }
+    return std::get<2>(*best);
+}
+
+static void respellMidiNote(Score* score, Note* enteredNote, bool addToChord)
+{
+    Chord* chord = enteredNote->chord();
+    const auto& notes = chord->notes();
+    const Staff* staff = chord->staff();
+    const Fraction tick = chord->tick();
+    if (!staff || !staff->isPitchedStaff(tick)) {
+        return;
+    }
+
+    const KeySigEvent keySignature = staff->keySigEvent(tick);
+    if (keySignature.custom() || keySignature.isAtonal()) {
+        return;
+    }
+
+    const bool concertPitch = score->style().styleB(Sid::concertPitch);
+    const Key key = concertPitch ? staff->concertKey(tick) : staff->key(tick);
+    const bool hasManualSpelling = std::any_of(notes.begin(), notes.end(), [](const Note* note) {
+        return note->tieBack() || note->tieFor()
+               || (note->accidental() && note->accidental()->role() == AccidentalRole::USER)
+               || !tpcIsValid(note->tpc1()) || !tpcIsValid(note->tpc2());
+    });
+    if (hasManualSpelling || key == Key::INVALID) {
+        return;
+    }
+
+    if (notes.size() == 1) {
+        EditEnharmonicSpelling::spellMidiMelody(score, enteredNote);
+        return;
+    }
+
+    if (std::all_of(notes.begin(), notes.end(), [enteredNote](const Note* note) {
+        return note->pitch() % 12 == enteredNote->pitch() % 12;
+    })) {
+        // The chord's first note already received its melodic spelling when entered.
+        const Note* firstNote = notes.front() == enteredNote ? notes[1] : notes.front();
+        if (enteredNote->tpc1() != firstNote->tpc1() || enteredNote->tpc2() != firstNote->tpc2()) {
+            EditNote::undoChangePitch(score, enteredNote, enteredNote->pitch(), firstNote->tpc1(), firstNote->tpc2());
+        }
+        return;
+    }
+
+    if (!addToChord) {
+        return;
+    }
+
+    std::vector<ChordSpellingPitch> pitches;
+    pitches.reserve(notes.size());
+    for (const Note* note : notes) {
+        pitches.push_back(concertPitch ? ChordSpellingPitch { note->tpc1(), note->tpc2() }
+                                       : ChordSpellingPitch { note->tpc2(), note->tpc1() });
+    }
+
+    const auto start = chordSpellingWindow(pitches, key);
+    if (!start) {
+        return;
+    }
+
+    for (Note* note : notes) {
+        const int tpc = note->tpc();
+        const int delta = *start + enharmonicClass(tpc - *start) - tpc;
+        if (delta) {
+            EditNote::undoChangePitch(score, note, note->pitch(), note->tpc1() + delta, note->tpc2() + delta);
+        }
+    }
+}
+
+Note* NoteInput::addMidiPitch(Transaction& tx, Score* score, int pitch, bool addFlag, bool allowTransposition, bool contextualSpelling)
+{
+    const InputState& input = score->inputState();
+    const NoteEntryMethod method = input.noteEntryMethod();
+    const bool shouldRespell = contextualSpelling && !input.drumset() && input.accidentalType() == AccidentalType::NONE
+                               && (method == NoteEntryMethod::BY_NOTE_NAME || method == NoteEntryMethod::DEFAULT);
+    NoteVal nval = noteVal(score, pitch, input.staffIdx(), allowTransposition);
+    Note* note = addPitch(tx, score, nval, addFlag);
+    if (note && shouldRespell && note->chord()) {
+        respellMidiNote(score, note, addFlag);
+    }
+    return note;
 }
 
 //---------------------------------------------------------
