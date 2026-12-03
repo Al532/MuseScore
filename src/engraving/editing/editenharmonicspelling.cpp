@@ -314,7 +314,8 @@ static MidiMelodicContext midiMelodicContext(int pitch, const std::vector<const 
 static int bestContextualTpc(int pitchClass, int current, const MidiMelodicContext& context, int key,
                              int keyWeight, int intervalWeight)
 {
-    if (current < 0 || current >= int(std::size(enharmonicSpelling[0])) || context.eventCount == 0) {
+    current = clampEnharmonic(current, /*useDoubleSharpsFlats=*/false);
+    if (context.eventCount == 0) {
         return current;
     }
 
@@ -327,6 +328,9 @@ static int bestContextualTpc(int pitchClass, int current, const MidiMelodicConte
     double bestScore = spellingCost(current);
     for (const int* table : { tab1, tab2 }) {
         for (int candidate : { table[pitchClass * 2], table[pitchClass * 2 + 1] }) {
+            if (candidate < Tpc::TPC_F_B || candidate > Tpc::TPC_B_S) {
+                continue;
+            }
             const double score = spellingCost(candidate);
             if (score < bestScore) {
                 best = candidate;
@@ -350,10 +354,14 @@ void EditEnharmonicSpelling::spellMidiMelody(Score* score, Note* note)
     const int tpc = bestContextualTpc(note->pitch() % 12, note->tpc1(), context, key,
                                      score->style().styleI(Sid::midiMelodicKeyWeight),
                                      score->style().styleI(Sid::midiMelodicIntervalWeight));
+    int writtenTpc = clampEnharmonic(note->tpc2(), /*useDoubleSharpsFlats=*/false);
     if (tpc != note->tpc1()) {
         Interval interval = staff->transpose(chord->tick());
         interval.flip();
-        EditNote::undoChangePitch(score, note, note->pitch(), tpc, Transpose::transposeTpc(tpc, interval, true));
+        writtenTpc = Transpose::transposeTpc(tpc, interval, /*useDoubleSharpsFlats=*/false);
+    }
+    if (tpc != note->tpc1() || writtenTpc != note->tpc2()) {
+        EditNote::undoChangePitch(score, note, note->pitch(), tpc, writtenTpc);
     }
 }
 
@@ -378,7 +386,7 @@ static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPit
 
     const double keyTarget = double(Tpc::TPC_D) + int(key) * keyInfluence;
     std::optional<std::tuple<int, double, double, int> > best;
-    for (int start = Tpc::TPC_F_BB; start <= Tpc::TPC_B_SS; ++start) {
+    for (int start = Tpc::TPC_F_B; start <= Tpc::TPC_B_S; ++start) {
         if (!present[enharmonicClass(start)]) {
             continue;
         }
@@ -395,15 +403,7 @@ static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPit
                 ++homonyms;
             }
         }
-        if (end > Tpc::TPC_B_SS) {
-            continue;
-        }
-
-        const bool valid = std::all_of(pitches.begin(), pitches.end(), [start](const ChordSpellingPitch& pitch) {
-            const int tpc = start + enharmonicClass(pitch.displayedTpc - start);
-            return tpcIsValid(pitch.otherTpc + tpc - pitch.displayedTpc);
-        });
-        if (!valid) {
+        if (end > Tpc::TPC_B_S) {
             continue;
         }
 
@@ -415,7 +415,8 @@ static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPit
         double melodicCost = 0.0;
         for (const auto& pitch : pitches) {
             const int displayedTpc = start + enharmonicClass(pitch.displayedTpc - start);
-            const int concertTpc = concertPitch ? displayedTpc : pitch.otherTpc + displayedTpc - pitch.displayedTpc;
+            const int otherTpc = pitch.otherTpc + displayedTpc - pitch.displayedTpc;
+            const int concertTpc = concertPitch ? displayedTpc : clampEnharmonic(otherTpc, /*useDoubleSharpsFlats=*/false);
             melodicCost += pitch.context.intervalCost(concertTpc);
         }
 
@@ -453,8 +454,10 @@ void EditEnharmonicSpelling::spellMidiChord(Score* score, Chord* chord, Key key,
     for (Note* note : notes) {
         const int tpc = note->tpc();
         const int delta = *start + enharmonicClass(tpc - *start) - tpc;
-        if (delta) {
-            EditNote::undoChangePitch(score, note, note->pitch(), note->tpc1() + delta, note->tpc2() + delta);
+        const int concertTpc = clampEnharmonic(note->tpc1() + delta, /*useDoubleSharpsFlats=*/false);
+        const int writtenTpc = clampEnharmonic(note->tpc2() + delta, /*useDoubleSharpsFlats=*/false);
+        if (concertTpc != note->tpc1() || writtenTpc != note->tpc2()) {
+            EditNote::undoChangePitch(score, note, note->pitch(), concertTpc, writtenTpc);
         }
     }
 }

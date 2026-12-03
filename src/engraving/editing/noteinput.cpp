@@ -627,8 +627,10 @@ static void respellMidiNote(Score* score, Note* enteredNote, bool addToChord)
     })) {
         // The chord's first note already received its melodic spelling when entered.
         const Note* firstNote = notes.front() == enteredNote ? notes[1] : notes.front();
-        if (enteredNote->tpc1() != firstNote->tpc1() || enteredNote->tpc2() != firstNote->tpc2()) {
-            EditNote::undoChangePitch(score, enteredNote, enteredNote->pitch(), firstNote->tpc1(), firstNote->tpc2());
+        const int concertTpc = clampEnharmonic(firstNote->tpc1(), /*useDoubleSharpsFlats=*/false);
+        const int writtenTpc = clampEnharmonic(firstNote->tpc2(), /*useDoubleSharpsFlats=*/false);
+        if (enteredNote->tpc1() != concertTpc || enteredNote->tpc2() != writtenTpc) {
+            EditNote::undoChangePitch(score, enteredNote, enteredNote->pitch(), concertTpc, writtenTpc);
         }
         return;
     }
