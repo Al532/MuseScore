@@ -274,18 +274,44 @@ struct MidiMelodicContext {
     }
 };
 
-static MidiMelodicContext midiMelodicContext(int pitch, const std::vector<const Chord*>& neighbors)
+static int midiSpellingPitch(const Note* note, bool concertPitch)
+{
+    return concertPitch ? note->pitch() : note->pitch() - note->transposition();
+}
+
+static Key midiSpellingKey(const Chord* chord, bool concertPitch)
+{
+    const Staff* staff = chord->staff();
+    const Fraction tick = chord->tick();
+    const Key concertKey = staff->concertKey(tick);
+    if (concertPitch || concertKey == Key::INVALID) {
+        return concertKey;
+    }
+
+    // The staff's displayed key can be in concert pitch even when spelling the written notes.
+    const Part* part = staff->originPart(tick);
+    Interval interval = part->instrument(tick)->transpose();
+    if (interval.isZero()) {
+        return concertKey;
+    }
+    interval.flip();
+    return Transpose::transposeKey(concertKey, interval, part->preferSharpFlat());
+}
+
+static MidiMelodicContext midiMelodicContext(const Note* enteredNote, const std::vector<const Chord*>& neighbors, bool concertPitch)
 {
     MidiMelodicContext context;
+    const int pitch = midiSpellingPitch(enteredNote, concertPitch);
     for (const Chord* neighbor : neighbors) {
         int closestDistance = std::numeric_limits<int>::max();
         int closestCount = 0;
         for (const Note* note : neighbor->notes()) {
-            if (!tpcIsValid(note->tpc1())) {
+            const int tpc = concertPitch ? note->tpc1() : note->tpc2();
+            if (!tpcIsValid(tpc)) {
                 continue;
             }
 
-            const int distance = std::abs(note->pitch() - pitch);
+            const int distance = std::abs(midiSpellingPitch(note, concertPitch) - pitch);
             if (distance < closestDistance) {
                 closestDistance = distance;
                 closestCount = 0;
@@ -301,8 +327,8 @@ static MidiMelodicContext midiMelodicContext(int pitch, const std::vector<const 
         // Equidistant notes share the weight of their event.
         const double weight = 1.0 / closestCount;
         for (const Note* note : neighbor->notes()) {
-            const int tpc = note->tpc1();
-            if (tpcIsValid(tpc) && std::abs(note->pitch() - pitch) == closestDistance) {
+            const int tpc = concertPitch ? note->tpc1() : note->tpc2();
+            if (tpcIsValid(tpc) && std::abs(midiSpellingPitch(note, concertPitch) - pitch) == closestDistance) {
                 context.weights[tpc - Tpc::TPC_MIN] += weight;
             }
         }
@@ -315,10 +341,6 @@ static int bestContextualTpc(int pitchClass, int current, const MidiMelodicConte
                              int keyWeight, int intervalWeight)
 {
     current = clampEnharmonic(current, /*useDoubleSharpsFlats=*/false);
-    if (context.eventCount == 0) {
-        return current;
-    }
-
     const auto spellingCost = [&context, key, keyWeight, intervalWeight](int tpc) {
         return enharmonicSpelling[key][tpc] * keyWeight + context.intervalCost(tpc) * intervalWeight;
     };
@@ -344,30 +366,31 @@ static int bestContextualTpc(int pitchClass, int current, const MidiMelodicConte
 void EditEnharmonicSpelling::spellMidiMelody(Score* score, Note* note)
 {
     const Chord* chord = note->chord();
-    const Staff* staff = chord->staff();
-    const int key = int(staff->concertKey(chord->tick())) - int(Key::MIN);
-    if (key < 0 || key >= int(Key::NUM_OF)) {
-        return;
-    }
+    const auto neighbors = midiMelodicNeighbors(chord);
+    const int keyWeight = score->style().styleI(Sid::midiMelodicKeyWeight);
+    const int intervalWeight = score->style().styleI(Sid::midiMelodicIntervalWeight);
+    const auto spellForMode = [&](bool concertPitch) {
+        const int current = concertPitch ? note->tpc1() : note->tpc2();
+        const int key = int(midiSpellingKey(chord, concertPitch)) - int(Key::MIN);
+        if (key < 0 || key >= int(Key::NUM_OF)) {
+            return current;
+        }
 
-    const auto context = midiMelodicContext(note->pitch(), midiMelodicNeighbors(chord));
-    const int tpc = bestContextualTpc(note->pitch() % 12, note->tpc1(), context, key,
-                                     score->style().styleI(Sid::midiMelodicKeyWeight),
-                                     score->style().styleI(Sid::midiMelodicIntervalWeight));
-    int writtenTpc = clampEnharmonic(note->tpc2(), /*useDoubleSharpsFlats=*/false);
-    if (tpc != note->tpc1()) {
-        Interval interval = staff->transpose(chord->tick());
-        interval.flip();
-        writtenTpc = Transpose::transposeTpc(tpc, interval, /*useDoubleSharpsFlats=*/false);
-    }
-    if (tpc != note->tpc1() || writtenTpc != note->tpc2()) {
-        EditNote::undoChangePitch(score, note, note->pitch(), tpc, writtenTpc);
+        const int pitch = midiSpellingPitch(note, concertPitch);
+        const int pitchClass = (pitch % PITCH_DELTA_OCTAVE + PITCH_DELTA_OCTAVE) % PITCH_DELTA_OCTAVE;
+        const auto context = midiMelodicContext(note, neighbors, concertPitch);
+        return bestContextualTpc(pitchClass, current, context, key, keyWeight, intervalWeight);
+    };
+
+    const int concertTpc = spellForMode(true);
+    const int writtenTpc = spellForMode(false);
+    if (concertTpc != note->tpc1() || writtenTpc != note->tpc2()) {
+        EditNote::undoChangePitch(score, note, note->pitch(), concertTpc, writtenTpc);
     }
 }
 
 struct ChordSpellingPitch {
-    int displayedTpc;
-    int otherTpc;
+    int tpc;
     MidiMelodicContext context;
 };
 
@@ -376,12 +399,12 @@ static int enharmonicClass(int tpc)
     return (tpc % TPC_DELTA_ENHARMONIC + TPC_DELTA_ENHARMONIC) % TPC_DELTA_ENHARMONIC;
 }
 
-static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPitch>& pitches, Key key, bool concertPitch,
+static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPitch>& pitches, Key key,
                                               int homonymPenalty, double keyInfluence)
 {
     std::array<bool, TPC_DELTA_ENHARMONIC> present {};
     for (const auto& pitch : pitches) {
-        present[enharmonicClass(pitch.displayedTpc)] = true;
+        present[enharmonicClass(pitch.tpc)] = true;
     }
 
     const double keyTarget = double(Tpc::TPC_D) + int(key) * keyInfluence;
@@ -414,10 +437,8 @@ static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPit
 
         double melodicCost = 0.0;
         for (const auto& pitch : pitches) {
-            const int displayedTpc = start + enharmonicClass(pitch.displayedTpc - start);
-            const int otherTpc = pitch.otherTpc + displayedTpc - pitch.displayedTpc;
-            const int concertTpc = concertPitch ? displayedTpc : clampEnharmonic(otherTpc, /*useDoubleSharpsFlats=*/false);
-            melodicCost += pitch.context.intervalCost(concertTpc);
+            const int candidate = start + enharmonicClass(pitch.tpc - start);
+            melodicCost += pitch.context.intervalCost(candidate);
         }
 
         // Resolve harmonic ties through melodic continuity, then the key signature and flats.
@@ -432,30 +453,36 @@ static std::optional<int> chordSpellingWindow(const std::vector<ChordSpellingPit
     return std::get<3>(*best);
 }
 
-void EditEnharmonicSpelling::spellMidiChord(Score* score, Chord* chord, Key key, bool concertPitch)
+void EditEnharmonicSpelling::spellMidiChord(Score* score, Chord* chord)
 {
     const auto& notes = chord->notes();
     const int intervalWeight = score->style().styleI(Sid::midiMelodicIntervalWeight);
     const auto neighbors = intervalWeight != 0 ? midiMelodicNeighbors(chord) : std::vector<const Chord*> {};
-    std::vector<ChordSpellingPitch> pitches;
-    pitches.reserve(notes.size());
-    for (const Note* note : notes) {
-        pitches.push_back({ concertPitch ? note->tpc1() : note->tpc2(),
-                            concertPitch ? note->tpc2() : note->tpc1(),
-                            midiMelodicContext(note->pitch(), neighbors) });
-    }
+    const int homonymPenalty = score->style().styleI(Sid::midiChordHomonymPenalty);
+    const double keyInfluence = score->style().styleD(Sid::midiChordKeyInfluence);
+    const auto findWindow = [&](bool concertPitch) -> std::optional<int> {
+        const Key key = midiSpellingKey(chord, concertPitch);
+        if (key == Key::INVALID) {
+            return std::nullopt;
+        }
 
-    const auto start = chordSpellingWindow(pitches, key, concertPitch, score->style().styleI(Sid::midiChordHomonymPenalty),
-                                           score->style().styleD(Sid::midiChordKeyInfluence));
-    if (!start) {
+        std::vector<ChordSpellingPitch> pitches;
+        pitches.reserve(notes.size());
+        for (const Note* note : notes) {
+            pitches.push_back({ concertPitch ? note->tpc1() : note->tpc2(), midiMelodicContext(note, neighbors, concertPitch) });
+        }
+        return chordSpellingWindow(pitches, key, homonymPenalty, keyInfluence);
+    };
+
+    const auto concertStart = findWindow(true);
+    const auto writtenStart = findWindow(false);
+    if (!concertStart && !writtenStart) {
         return;
     }
 
     for (Note* note : notes) {
-        const int tpc = note->tpc();
-        const int delta = *start + enharmonicClass(tpc - *start) - tpc;
-        const int concertTpc = clampEnharmonic(note->tpc1() + delta, /*useDoubleSharpsFlats=*/false);
-        const int writtenTpc = clampEnharmonic(note->tpc2() + delta, /*useDoubleSharpsFlats=*/false);
+        const int concertTpc = concertStart ? *concertStart + enharmonicClass(note->tpc1() - *concertStart) : note->tpc1();
+        const int writtenTpc = writtenStart ? *writtenStart + enharmonicClass(note->tpc2() - *writtenStart) : note->tpc2();
         if (concertTpc != note->tpc1() || writtenTpc != note->tpc2()) {
             EditNote::undoChangePitch(score, note, note->pitch(), concertTpc, writtenTpc);
         }
