@@ -602,18 +602,16 @@ static void respellMidiNote(Score* score, Note* enteredNote, bool addToChord)
     }
 
     const KeySigEvent keySignature = staff->keySigEvent(tick);
-    if (keySignature.custom() || keySignature.isAtonal()) {
+    if (keySignature.custom() || keySignature.isAtonal() || keySignature.concertKey() == Key::INVALID) {
         return;
     }
 
-    const bool concertPitch = score->style().styleB(Sid::concertPitch);
-    const Key key = concertPitch ? staff->concertKey(tick) : staff->key(tick);
     const bool hasManualSpelling = std::any_of(notes.begin(), notes.end(), [](const Note* note) {
         return note->tieBack() || note->tieFor()
                || (note->accidental() && note->accidental()->role() == AccidentalRole::USER)
                || !tpcIsValid(note->tpc1()) || !tpcIsValid(note->tpc2());
     });
-    if (hasManualSpelling || key == Key::INVALID) {
+    if (hasManualSpelling) {
         return;
     }
 
@@ -639,7 +637,7 @@ static void respellMidiNote(Score* score, Note* enteredNote, bool addToChord)
         return;
     }
 
-    EditEnharmonicSpelling::spellMidiChord(score, chord, key, concertPitch);
+    EditEnharmonicSpelling::spellMidiChord(score, chord);
 }
 
 Note* NoteInput::addMidiPitch(Transaction& tx, Score* score, int pitch, bool addFlag, bool allowTransposition, bool contextualSpelling)

@@ -22,6 +22,8 @@
 
 #include <gtest/gtest.h>
 
+#include <memory>
+
 #include "engraving/compat/scoreaccess.h"
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/articulation.h"
@@ -560,6 +562,62 @@ TEST_F(Engraving_NoteTests, tpcTranspose)
     score->endCmd();
 
     EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"tpc-transpose-test.mscx", NOTE_DATA_DIR + u"tpc-transpose-ref.mscx"));
+}
+
+TEST_F(Engraving_NoteTests, midiSpellingUsesEachPitchMode)
+{
+    for (bool concertPitch : { true, false }) {
+        SCOPED_TRACE(concertPitch);
+        std::unique_ptr<MasterScore> score(ScoreRW::readScore(NOTE_DATA_DIR + u"tpc-transpose.mscx"));
+        ASSERT_TRUE(score);
+
+        score->startCmd(TranslatableString::untranslatable("MIDI spelling in both pitch modes"));
+        auto& tx = score->transactionManager()->currentOrDummyTransaction();
+        score->cmdConcertPitchChanged(concertPitch);
+        KeySigEvent key;
+        key.setConcertKey(Key::B_B);
+        EditKeySig::undoChangeKeySig(tx, score.get(), score->staff(0), Fraction(0, 1), key);
+
+        Note* neighbor = firstNoteAtTick(score.get(), Fraction(1, 2), 0);
+        ASSERT_TRUE(neighbor);
+        EditNote::undoChangePitch(score.get(), neighbor, 65, Tpc::TPC_E_S, Tpc::TPC_G);
+
+        InputState& input = score->inputState();
+        input.setTrack(0);
+        input.setSegment(score->tick2segment(Fraction(0, 1), false, SegmentType::ChordRest));
+        input.setDuration(DurationType::V_HALF);
+        input.setNoteEntryMode(true);
+        Note* melody = NoteInput::addMidiPitch(tx, score.get(), 61, false, false, true);
+        ASSERT_TRUE(melody);
+        EXPECT_EQ(melody->pitch(), 61);
+        EXPECT_EQ(melody->tpc1(), Tpc::TPC_C_S);
+        EXPECT_EQ(melody->tpc2(), Tpc::TPC_E_B);
+
+        auto* chordSegment = score->tick2segment(Fraction(1, 1), false, SegmentType::ChordRest);
+        ASSERT_TRUE(chordSegment);
+        input.setSegment(chordSegment);
+        score->style().set(Sid::midiMelodicIntervalWeight, 0);
+        Note* root = NoteInput::addMidiPitch(tx, score.get(), 64, false, false, true);
+        ASSERT_TRUE(root);
+        input.setLastSegment(chordSegment);
+        Note* third = NoteInput::addMidiPitch(tx, score.get(), 68, true, false, true);
+        ASSERT_TRUE(third);
+        input.setLastSegment(chordSegment);
+        Note* fifth = NoteInput::addMidiPitch(tx, score.get(), 71, true, false, true);
+        ASSERT_TRUE(fifth);
+        score->endCmd();
+
+        // E major in concert pitch and G-flat major in written pitch.
+        EXPECT_EQ(root->pitch(), 64);
+        EXPECT_EQ(third->pitch(), 68);
+        EXPECT_EQ(fifth->pitch(), 71);
+        EXPECT_EQ(root->tpc1(), Tpc::TPC_E);
+        EXPECT_EQ(third->tpc1(), Tpc::TPC_G_S);
+        EXPECT_EQ(fifth->tpc1(), Tpc::TPC_B);
+        EXPECT_EQ(root->tpc2(), Tpc::TPC_G_B);
+        EXPECT_EQ(third->tpc2(), Tpc::TPC_B_B);
+        EXPECT_EQ(fifth->tpc2(), Tpc::TPC_D_B);
+    }
 }
 
 //---------------------------------------------------------
