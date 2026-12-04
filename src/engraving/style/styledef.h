@@ -253,6 +253,7 @@ enum class Sid : short {
     accidentalNoteDistance,
     bracketedAccidentalPadding,
     courtesyAccidentalMeasures,
+    courtesyAccidentalsEnabled,
     parenthesizeCourtesyAccidentals,
     midiChordHomonymPenalty,
     midiChordKeyInfluence,

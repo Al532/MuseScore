@@ -85,7 +85,7 @@ static void loadCourtesyAccidentals(const mu::engraving::Measure* measure, mu::e
                                     mu::engraving::AccidentalState& state)
 {
     using namespace mu::engraving;
-    const int lookback = measure->score()->style().styleI(Sid::courtesyAccidentalMeasures);
+    const int lookback = measure->score()->style().courtesyAccidentalLookback();
     if (lookback <= 0) {
         return;
     }

@@ -3067,7 +3067,13 @@ void Score::deleteItem(EngravingItem* el)
 
     case ElementType::ACCIDENTAL:
         if (el->explicitParent()->isNote()) {
-            changeAccidental(toNote(el->explicitParent()), AccidentalType::NONE);
+            Note* note = toNote(el->explicitParent());
+            Accidental* accidental = toAccidental(el);
+            if (accidental->role() == AccidentalRole::AUTO && accidental->isAutomaticCourtesy()) {
+                note->undoChangeProperty(Pid::HIDE_COURTESY_ACCIDENTAL, true);
+            } else {
+                changeAccidental(note, AccidentalType::NONE);
+            }
         } else {
             undoRemoveElement(el);
         }

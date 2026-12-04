@@ -30,6 +30,7 @@ class AccidentalsPageModel : public AbstractStyleDialogModel
     Q_OBJECT
 
     Q_PROPERTY(mu::notation::StyleItem * bracketedAccidentalPadding READ bracketedAccidentalPadding CONSTANT)
+    Q_PROPERTY(mu::notation::StyleItem * courtesyAccidentalsEnabled READ courtesyAccidentalsEnabled CONSTANT)
     Q_PROPERTY(mu::notation::StyleItem * courtesyAccidentalMeasures READ courtesyAccidentalMeasures CONSTANT)
     Q_PROPERTY(mu::notation::StyleItem * parenthesizeCourtesyAccidentals READ parenthesizeCourtesyAccidentals CONSTANT)
     Q_PROPERTY(mu::notation::StyleItem * midiChordHomonymPenalty READ midiChordHomonymPenalty CONSTANT)
@@ -48,6 +49,7 @@ public:
     explicit AccidentalsPageModel(QObject* parent = nullptr);
 
     StyleItem* bracketedAccidentalPadding() const;
+    StyleItem* courtesyAccidentalsEnabled() const;
     StyleItem* courtesyAccidentalMeasures() const;
     StyleItem* parenthesizeCourtesyAccidentals() const;
     StyleItem* midiChordHomonymPenalty() const;

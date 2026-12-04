@@ -692,6 +692,7 @@ Note::Note(const Note& n, bool link)
     m_harmonic          = n.m_harmonic;
     m_hasParens         = n.m_hasParens;
     m_hideGeneratedParens = n.m_hideGeneratedParens;
+    m_hideCourtesyAccidental = n.m_hideCourtesyAccidental;
 
     if (n.m_accidental) {
         add(new Accidental(*(n.m_accidental)));
@@ -2256,7 +2257,7 @@ void Note::updateAccidental(AccidentalState* as)
                 acci = AccidentalType::NATURAL;
             }
         }
-        if (acci == AccidentalType::NONE && courtesy) {
+        if (acci == AccidentalType::NONE && courtesy && !m_hideCourtesyAccidental) {
             acci = Accidental::value2subtype(accVal);
             if (acci == AccidentalType::NONE) {
                 acci = AccidentalType::NATURAL;
@@ -3151,6 +3152,8 @@ PropertyValue Note::getProperty(Pid propertyId) const
         return m_hasParens ? ParenthesesMode::BOTH : ParenthesesMode::NONE;
     case Pid::HIDE_GENERATED_PARENTHESES:
         return m_hideGeneratedParens;
+    case Pid::HIDE_COURTESY_ACCIDENTAL:
+        return m_hideCourtesyAccidental;
     case Pid::POSITION_LINKED_TO_MASTER:
     case Pid::APPEARANCE_LINKED_TO_MASTER:
         if (chord()) {
@@ -3269,6 +3272,9 @@ bool Note::setProperty(Pid propertyId, const PropertyValue& v)
     case Pid::HIDE_GENERATED_PARENTHESES:
         setHideGeneratedParens(v.toBool());
         break;
+    case Pid::HIDE_COURTESY_ACCIDENTAL:
+        m_hideCourtesyAccidental = v.toBool();
+        break;
     case Pid::POSITION_LINKED_TO_MASTER:
     case Pid::APPEARANCE_LINKED_TO_MASTER:
         if (v.toBool() == true && chord()) {
@@ -3345,6 +3351,7 @@ PropertyValue Note::propertyDefault(Pid propertyId) const
         return EngravingItem::propertyDefault(propertyId);
     }
     case Pid::HIDE_GENERATED_PARENTHESES:
+    case Pid::HIDE_COURTESY_ACCIDENTAL:
         return false;
     default:
         break;

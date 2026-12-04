@@ -6,7 +6,8 @@
 
 - La saisie pas à pas au clavier MIDI tient compte de l'armure, de la mélodie voisine et des autres notes de l'accord. Les instruments transpositeurs reçoivent une graphie pour chaque mode d'affichage. Maintenir Maj permet d'ajouter des notes à un accord déjà écrit en conservant sa graphie.
 - Le raccourci principal de changement enharmonique suit l'affichage. En sons réels il modifie les deux graphies, en sons écrits il modifie la graphie écrite. Le menu **Outils → Graphie enharmonique** permet de choisir explicitement l'un des deux comportements. Dans les préférences de saisie, une option rétablit le changement des deux graphies avec le raccourci principal.
-- Dans **Format → Style → Altérations**, ajuste les poids de la graphie MIDI et la portée des altérations de précaution. Choisis `1` mesure pour rappeler une altération de la mesure précédente. La valeur par défaut `0` conserve l'affichage de MuseScore 4.7.8 pour les partitions existantes.
+- Dans **Format → Style → Altérations**, règle les poids de la graphie MIDI, la portée des altérations de précaution et leur mise entre parenthèses. Le bouton d’affichage automatique permet de les désactiver sans perdre le nombre de mesures configuré. Si ce nombre est à zéro, l’activation le règle à une mesure.
+- Sélectionne une altération de précaution automatique et appuie sur **Suppr** pour la masquer sur cette note. Pour la rétablir, sélectionne la note et choisis **Automatique** sous **Propriétés → Tête → Altération de précaution**. La partition mémorise le masquage, qui s’applique aux rappels facultatifs.
 
 ## Faire évoluer la branche
 

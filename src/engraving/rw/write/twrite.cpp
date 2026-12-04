@@ -2400,6 +2400,7 @@ void TWrite::write(const Note* item, XmlWriter& xml, WriteContext& ctx)
     }
 
     writeProperty(item, xml, Pid::HIDE_GENERATED_PARENTHESES);
+    writeProperty(item, xml, Pid::HIDE_COURTESY_ACCIDENTAL);
 
     xml.endElement();
 }

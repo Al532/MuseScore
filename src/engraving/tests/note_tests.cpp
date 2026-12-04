@@ -21,6 +21,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <QTemporaryDir>
 
 #include <memory>
 
@@ -472,13 +473,13 @@ TEST_F(Engraving_NoteTests, midiSpellingUsesEachPitchMode)
     }
 }
 
-TEST_F(Engraving_NoteTests, courtesyAccidentalFollowsScoreStyle)
+TEST_F(Engraving_NoteTests, courtesyAccidentalStyleAndNoteOverride)
 {
     std::unique_ptr<MasterScore> score(ScoreRW::readScore(NOTE_DATA_DIR + u"tpc-transpose.mscx"));
     ASSERT_TRUE(score);
 
     Chord* before = score->firstMeasure()->findChord(Fraction(1, 2), 0);
-    Chord* after = score->firstMeasure()->nextMeasure()->findChord(Fraction(1, 1), 0);
+    Chord* after = score->firstMeasure()->nextMeasure()->findChord(Fraction(3, 2), 0);
     ASSERT_TRUE(before);
     ASSERT_TRUE(after);
     Note* nextNote = after->downNote();
@@ -502,9 +503,70 @@ TEST_F(Engraving_NoteTests, courtesyAccidentalFollowsScoreStyle)
     EXPECT_EQ(nextNote->accidental()->accidentalType(), AccidentalType::NATURAL);
     EXPECT_EQ(nextNote->accidental()->bracket(), AccidentalBracket::PARENTHESIS);
 
-    score->style().set(Sid::courtesyAccidentalMeasures, 0);
-    score->doLayout();
+    score->undoChangeStyleVal(Sid::courtesyAccidentalsEnabled, false);
+    score->update();
     EXPECT_FALSE(nextNote->accidental());
+    EXPECT_EQ(score->style().styleI(Sid::courtesyAccidentalMeasures), 1);
+
+    score->undoChangeStyleVal(Sid::courtesyAccidentalsEnabled, true);
+    score->update();
+    ASSERT_TRUE(nextNote->accidental());
+
+    score->select(nextNote->accidental());
+    score->startCmd(TranslatableString::untranslatable("Delete courtesy accidental"));
+    score->cmdDeleteSelection();
+    score->endCmd();
+    EXPECT_TRUE(nextNote->getProperty(Pid::HIDE_COURTESY_ACCIDENTAL).toBool());
+    EXPECT_FALSE(nextNote->accidental());
+    EXPECT_EQ(nextNote->pitch(), 65);
+
+    score->undoRedo(true, nullptr);
+    EXPECT_FALSE(nextNote->getProperty(Pid::HIDE_COURTESY_ACCIDENTAL).toBool());
+    ASSERT_TRUE(nextNote->accidental());
+    EXPECT_TRUE(nextNote->accidental()->isAutomaticCourtesy());
+
+    score->undoRedo(false, nullptr);
+    EXPECT_TRUE(nextNote->getProperty(Pid::HIDE_COURTESY_ACCIDENTAL).toBool());
+    EXPECT_FALSE(nextNote->accidental());
+
+    score->undoChangeStyleVal(Sid::courtesyAccidentalsEnabled, false);
+    score->update();
+
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    const String savedScorePath(directory.filePath("courtesy-accidentals.mscx"));
+    ASSERT_TRUE(ScoreRW::saveScore(score.get(), savedScorePath));
+    score.reset(ScoreRW::readScore(savedScorePath, true));
+    ASSERT_TRUE(score);
+    EXPECT_FALSE(score->style().styleB(Sid::courtesyAccidentalsEnabled));
+    EXPECT_EQ(score->style().styleI(Sid::courtesyAccidentalMeasures), 1);
+
+    Measure* secondMeasure = score->firstMeasure()->nextMeasure();
+    ASSERT_TRUE(secondMeasure);
+    Chord* restoredChord = secondMeasure->findChord(Fraction(3, 2), 0);
+    ASSERT_TRUE(restoredChord);
+    nextNote = restoredChord->downNote();
+    EXPECT_TRUE(nextNote->getProperty(Pid::HIDE_COURTESY_ACCIDENTAL).toBool());
+
+    score->undoChangeStyleVal(Sid::courtesyAccidentalsEnabled, true);
+    score->update();
+    EXPECT_FALSE(nextNote->accidental());
+
+    score->startCmd(TranslatableString::untranslatable("Reset courtesy accidental"));
+    nextNote->undoResetProperty(Pid::HIDE_COURTESY_ACCIDENTAL);
+    score->endCmd();
+    ASSERT_TRUE(nextNote->accidental());
+    EXPECT_TRUE(nextNote->accidental()->isAutomaticCourtesy());
+
+    Chord* earlierChord = secondMeasure->findChord(Fraction(1, 1), 0);
+    ASSERT_TRUE(earlierChord);
+    score->startCmd(TranslatableString::untranslatable("Make natural necessary"));
+    nextNote->undoChangeProperty(Pid::HIDE_COURTESY_ACCIDENTAL, true);
+    score->undoChangePitch(earlierChord->downNote(), 66, Tpc::TPC_F_S, Tpc::TPC_G_S);
+    score->endCmd();
+    ASSERT_TRUE(nextNote->accidental());
+    EXPECT_EQ(nextNote->accidental()->accidentalType(), AccidentalType::NATURAL);
+    EXPECT_FALSE(nextNote->accidental()->isAutomaticCourtesy());
 }
 
 //---------------------------------------------------------

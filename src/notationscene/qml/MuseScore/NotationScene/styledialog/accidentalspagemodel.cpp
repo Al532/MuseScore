@@ -26,6 +26,7 @@ using namespace mu::notation;
 AccidentalsPageModel::AccidentalsPageModel(QObject* parent)
     : AbstractStyleDialogModel(parent, {
     StyleId::bracketedAccidentalPadding,
+    StyleId::courtesyAccidentalsEnabled,
     StyleId::courtesyAccidentalMeasures,
     StyleId::parenthesizeCourtesyAccidentals,
     StyleId::midiChordHomonymPenalty,
@@ -44,6 +45,11 @@ AccidentalsPageModel::AccidentalsPageModel(QObject* parent)
 StyleItem* AccidentalsPageModel::bracketedAccidentalPadding() const
 {
     return styleItem(StyleId::bracketedAccidentalPadding);
+}
+
+StyleItem* AccidentalsPageModel::courtesyAccidentalsEnabled() const
+{
+    return styleItem(StyleId::courtesyAccidentalsEnabled);
 }
 
 StyleItem* AccidentalsPageModel::courtesyAccidentalMeasures() const

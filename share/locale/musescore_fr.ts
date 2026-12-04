@@ -18120,6 +18120,10 @@ Frette %1 sur les cordes %2</translation>
         <source>reflect transposition</source>
         <translation>refléter la transposition</translation>
     </message>
+    <message>
+        <source>hide courtesy accidental</source>
+        <translation>masquer l&apos;altération de précaution</translation>
+    </message>
 </context>
 <context>
     <name>engraving/scoreorder</name>
@@ -26420,6 +26424,20 @@ l&apos;anacrouse</translation>
         <source>Right-align text box to barline</source>
         <translation>Aligner le texte à droite de la zone de texte à la barre de mesure</translation>
     </message>
+    <message>
+        <source>Courtesy accidental</source>
+        <translation>Altération de précaution</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <comment>courtesy accidental</comment>
+        <translation>Automatique</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <comment>courtesy accidental</comment>
+        <translation>Masquer</translation>
+    </message>
 </context>
 <context>
     <name>inspector </name>
@@ -29317,6 +29335,22 @@ Si le problème persiste, suivez les étapes indiquées dans le lien de dépanna
         <location filename="../../src/notationscene/qml/MuseScore/NotationScene/styledialog/ClefKeyTimeSigPage.qml" line="510"/>
         <source>Show naturals after the new key signature</source>
         <translation>Afficher les bécarres après la nouvelle armure</translation>
+    </message>
+    <message>
+        <source>Courtesy accidentals</source>
+        <translation>Altérations de précaution</translation>
+    </message>
+    <message>
+        <source>Show automatic courtesy accidentals</source>
+        <translation>Afficher les altérations de précaution automatiques</translation>
+    </message>
+    <message>
+        <source>Previous measures (0 disables):</source>
+        <translation>Mesures précédentes (0 pour désactiver) :</translation>
+    </message>
+    <message>
+        <source>Put courtesy accidentals in parentheses</source>
+        <translation>Mettre les altérations de précaution entre parenthèses</translation>
     </message>
 </context>
 <context>

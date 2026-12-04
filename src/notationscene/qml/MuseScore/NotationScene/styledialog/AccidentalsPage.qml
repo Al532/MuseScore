@@ -66,9 +66,23 @@ StyledFlickable {
             ColumnLayout {
                 spacing: 12
 
+                ToggleButton {
+                    text: qsTrc("notation/editstyle/accidentals", "Show automatic courtesy accidentals")
+                    checked: accidentalsPageModel.courtesyAccidentalsEnabled.value
+                             && accidentalsPageModel.courtesyAccidentalMeasures.value > 0
+
+                    onToggled: {
+                        const enable = !checked
+                        if (enable && accidentalsPageModel.courtesyAccidentalMeasures.value <= 0) {
+                            accidentalsPageModel.courtesyAccidentalMeasures.value = 1
+                        }
+                        accidentalsPageModel.courtesyAccidentalsEnabled.value = enable
+                    }
+                }
+
                 StyleSpinboxWithReset {
                     styleItem: accidentalsPageModel.courtesyAccidentalMeasures
-                    label: qsTrc("notation/editstyle/accidentals", "Courtesy accidentals: previous measures (0 disables):")
+                    label: qsTrc("notation/editstyle/accidentals", "Previous measures (0 disables):")
                     min: 0
                     max: 16
                     decimals: 0

@@ -53,7 +53,7 @@ void ScoreRenderer::layoutScore(Score* score, const Fraction& st, const Fraction
     Fraction end = et;
     if (et >= Fraction(0, 1) && et != Fraction::max()) {
         const Measure* measure = score->tick2measure(et);
-        const int lookahead = score->style().styleI(Sid::courtesyAccidentalMeasures);
+        const int lookahead = score->style().courtesyAccidentalLookback();
         for (int i = 0; i < lookahead && measure && measure->nextMeasure(); ++i) {
             measure = measure->nextMeasure();
             end = measure->tick();
