@@ -302,7 +302,7 @@ EngravingItem* NotationNoteInput::resolveNoteInputStartPosition() const
         }
     }
 
-    EngravingItem* el = topLeftChordRest ? topLeftChordRest : score()->selection().anchorElement();
+    EngravingItem* el = topLeftChordRest ? topLeftChordRest : score()->selection().element();
     if (!el) {
         el = score()->selection().firstChordRest();
     }
@@ -354,8 +354,10 @@ bool NotationNoteInput::shouldSetupInputNote() const
 void NotationNoteInput::setupInputNote()
 {
     InputState& is = score()->inputState();
-    if (const Note* note = score()->selection().chordAnchorNote()) {
-        is.setNotes({ note->noteVal() });
+    const EngravingItem* selectedItem = score()->selection().element();
+
+    if (selectedItem && selectedItem->isNote()) {
+        is.setNotes({ toNote(selectedItem)->noteVal() });
         return;
     }
 

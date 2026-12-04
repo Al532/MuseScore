@@ -25,8 +25,6 @@
  Implementation of class Selection plus other selection related functions.
 */
 
-#include <algorithm>
-
 #include "global/containers.h"
 
 #include "../types/types.h"
@@ -154,44 +152,14 @@ EngravingItem* Selection::element() const
     return ((state() != SelState::RANGE) && (m_el.size() == 1)) ? m_el[0] : 0;
 }
 
-Note* Selection::chordAnchorNote() const
-{
-    if (!isList() || m_el.empty() || !m_el.back()->isNote()) {
-        return nullptr;
-    }
-
-    Note* anchor = toNote(m_el.back());
-    if (isSingle()) {
-        return anchor;
-    }
-
-    const Chord* chord = anchor->chord();
-    if (m_el.size() != chord->notes().size()) {
-        return nullptr;
-    }
-
-    const bool allNotesOfChord = std::all_of(m_el.begin(), m_el.end(), [chord](const EngravingItem* item) {
-        return item->isNote() && toNote(item)->chord() == chord;
-    });
-    return allNotesOfChord ? anchor : nullptr;
-}
-
-EngravingItem* Selection::anchorElement() const
-{
-    if (EngravingItem* item = element()) {
-        return item;
-    }
-    return chordAnchorNote();
-}
-
 ChordRest* Selection::cr() const
 {
-    EngravingItem* e = anchorElement();
+    EngravingItem* e = element();
     if (!e) {
         return 0;
     }
     if (e->isNote()) {
-        return toNote(e)->chord();
+        e = toNote(e)->chord();
     }
     if (e->isChordRest()) {
         return toChordRest(e);
@@ -1182,7 +1150,7 @@ void Selection::updateState()
         setState(SelState::LIST);
     }
 
-    const EngravingItem* e = anchorElement();
+    const EngravingItem* e = element();
     if (!e) {
         return;
     }
@@ -1212,9 +1180,6 @@ String Selection::mimeType() const
 {
     switch (m_state) {
     case SelState::LIST:
-        if (!isSingle() && chordAnchorNote()) {
-            return String::fromAscii(mimeStaffListFormat);
-        }
         return isSingle() ? String::fromAscii(mimeSymbolFormat) : String::fromAscii(mimeSymbolListFormat);
     case SelState::RANGE:
         return String::fromAscii(mimeStaffListFormat);
@@ -1233,17 +1198,6 @@ muse::ByteArray Selection::mimeData() const
     case SelState::LIST:
         if (isSingle()) {
             a = element()->mimeData();
-        } else if (const Note* anchor = chordAnchorNote()) {
-            const Chord* chord = anchor->chord();
-            SelectionFilter filter;
-            filter.setFiltered(VoicesSelectionFilterTypes::ALL, false);
-            filter.setFiltered(static_cast<VoicesSelectionFilterTypes>(1u << chord->voice()), true);
-            filter.setFiltered(ElementsSelectionFilterTypes::ALL, false);
-
-            Segment* segment = chord->segment();
-            const staff_idx_t staff = chord->staffIdx();
-            a = rw::RWRegister::writer()->writeStaffSelection(m_score, filter, staff, staff + 1, chord->tick(),
-                                                             chord->endTick(), segment, segment->next1());
         } else {
             a = symbolListMimeData();
         }
@@ -1506,7 +1460,7 @@ std::vector<Note*> Selection::noteList(track_idx_t selTrack) const
 //     return error if element is part of a tuplet/tremolo, but not the start
 //---------------------------------------------------------
 
-static MsError checkStartForPartialCopy(const EngravingItem* e)
+static MsError checkStartForPartialCopy(EngravingItem* e)
 {
     if (!e || !e->isChordRest()) {
         return MsError::MS_NO_ERROR;
@@ -1542,7 +1496,7 @@ static MsError checkStartForPartialCopy(const EngravingItem* e)
 //     return error if element is part of a tuplet/tremolo, but not the end
 //---------------------------------------------------------
 
-static MsError checkEndForPartialCopy(const EngravingItem* e, const Fraction& endTick)
+static MsError checkEndForPartialCopy(EngravingItem* e, const Fraction& endTick)
 {
     if (!e || !e->isChordRest()) {
         return MsError::MS_NO_ERROR;
@@ -1551,7 +1505,7 @@ static MsError checkEndForPartialCopy(const EngravingItem* e, const Fraction& en
     const ChordRest* cr = toChordRest(e);
     if (cr->tuplet()) {
         // check that complete tuplet is selected, all the way up to top level
-        const Tuplet* tuplet = cr->tuplet();
+        Tuplet* tuplet = cr->tuplet();
         while (tuplet) {
             if (tuplet->elements().back() != e) {
                 return MsError::SOURCE_PARTIAL_TUPLET;
@@ -1586,24 +1540,6 @@ static MsError checkEndForPartialCopy(const EngravingItem* e, const Fraction& en
 
 bool Selection::canCopy() const
 {
-    if (isList() && !isSingle()) {
-        if (const Note* anchor = chordAnchorNote()) {
-            const Chord* chord = anchor->chord();
-            if (chord->isGrace()) {
-                MScore::setError(MsError::SOURCE_GRACE_CHORD);
-                return false;
-            }
-            MsError error = checkStartForPartialCopy(chord);
-            if (error == MsError::MS_NO_ERROR) {
-                error = checkEndForPartialCopy(chord, chord->endTick());
-            }
-            if (error != MsError::MS_NO_ERROR) {
-                MScore::setError(error);
-                return false;
-            }
-        }
-    }
-
     if (m_state != SelState::RANGE) {
         return true;
     }

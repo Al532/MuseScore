@@ -425,7 +425,7 @@ void InputState::update(Selection& selection)
 
     setArticulationIds(joinArticulations(articulationSymbolIds));
 
-    EngravingItem* e = selection.anchorElement();
+    EngravingItem* e = selection.element();
     if (!e) {
         if (!selection.isNone()) {
             setTrack(selection.activeTrack());

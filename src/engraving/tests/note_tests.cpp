@@ -22,10 +22,6 @@
 
 #include <gtest/gtest.h>
 
-#include <memory>
-
-#include <QMimeData>
-
 #include "engraving/compat/scoreaccess.h"
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/articulation.h"
@@ -44,15 +40,12 @@
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafftype.h"
 #include "engraving/dom/tremolosinglechord.h"
-#include "engraving/editing/editenharmonicspelling.h"
 #include "engraving/editing/editkeysig.h"
 #include "engraving/editing/editlyrics.h"
 #include "engraving/editing/editnote.h"
 #include "engraving/editing/edittie.h"
 #include "engraving/editing/noteinput.h"
-#include "engraving/editing/paste.h"
 #include "engraving/editing/transaction/transaction.h"
-#include "engraving/internal/qmimedataadapter.h"
 
 #include "engraving/types/types.h"
 #include "utils/scorerw.h"
@@ -636,112 +629,6 @@ TEST_F(Engraving_NoteTests, noteLimits)
         score->endCmd();
     }
     EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"notelimits-test.mscx", NOTE_DATA_DIR + u"notelimits-ref.mscx"));
-}
-
-TEST_F(Engraving_NoteTests, keyboardChordInputSelectsAllNotes)
-{
-    std::unique_ptr<MasterScore> score(ScoreRW::readScore(NOTE_DATA_DIR + u"empty.mscx"));
-    ASSERT_TRUE(score);
-
-    InputState& input = score->inputState();
-    input.setTrack(0);
-    input.setSegment(score->tick2segment(Fraction(0, 1), false, SegmentType::ChordRest));
-    input.setDuration(DurationType::V_QUARTER);
-    input.setNoteEntryMode(true);
-
-    score->startCmd(TranslatableString::untranslatable("Enter chord"));
-    Transaction& tx = score->transactionManager()->currentOrDummyTransaction();
-    const auto enterNote = [&](int letter, bool addToChord) {
-        NoteInputParams params;
-        ASSERT_TRUE(NoteInput::resolveNoteInputParams(score.get(), letter, addToChord, params));
-        NoteInput::addPitch(tx, score.get(), params, addToChord, false);
-    };
-    enterNote(0, false);
-    enterNote(4, true);
-    enterNote(0, true);
-    score->endCmd();
-
-    const Selection& selection = score->selection();
-    const std::vector<Note*> selectedNotes = selection.noteList();
-    ASSERT_EQ(selectedNotes.size(), 3);
-    Chord* chord = selectedNotes.front()->chord();
-    EXPECT_EQ(chord->tick(), Fraction(0, 1));
-    EXPECT_EQ(chord->notes(), selectedNotes);
-    EXPECT_EQ(chord->upNote(), selection.chordAnchorNote());
-    EXPECT_EQ(chord->upNote()->pitch() - chord->downNote()->pitch(), 12);
-    EXPECT_EQ(input.tick(), Fraction(1, 4));
-}
-
-TEST_F(Engraving_NoteTests, midiChordSelectionSupportsRespellingAndDeletion)
-{
-    std::unique_ptr<MasterScore> score(ScoreRW::readScore(NOTE_DATA_DIR + u"empty.mscx"));
-    ASSERT_TRUE(score);
-
-    InputState& input = score->inputState();
-    input.setTrack(0);
-    input.setSegment(score->tick2segment(Fraction(0, 1), false, SegmentType::ChordRest));
-    input.setDuration(DurationType::V_QUARTER);
-    input.setNoteEntryMode(true);
-
-    score->startCmd(TranslatableString::untranslatable("Enter MIDI chord"));
-    Transaction& tx = score->transactionManager()->currentOrDummyTransaction();
-    NoteInput::addMidiPitch(tx, score.get(), 61, false, false);
-    NoteInput::addMidiPitch(tx, score.get(), 70, true, false);
-    Note* lastNote = NoteInput::addMidiPitch(tx, score.get(), 66, true, false);
-    score->endCmd();
-
-    const Selection& selection = score->selection();
-    const std::vector<Note*> notes = selection.noteList();
-    ASSERT_EQ(notes.size(), 3);
-    ASSERT_EQ(selection.chordAnchorNote(), lastNote);
-    ASSERT_TRUE(selection.canCopy());
-    QMimeData mimeData;
-    mimeData.setData(selection.mimeType(), selection.mimeData().toQByteArray());
-
-    for (bool both : { true, false }) {
-        const std::vector<int> originalTpcs { notes[0]->tpc(), notes[1]->tpc(), notes[2]->tpc() };
-        const std::vector<int> originalPitches { notes[0]->pitch(), notes[1]->pitch(), notes[2]->pitch() };
-        score->startCmd(TranslatableString::untranslatable("Change enharmonic spelling"));
-        EditEnharmonicSpelling::changeEnharmonicSpelling(score.get(), both);
-        score->endCmd();
-        for (size_t i = 0; i < notes.size(); ++i) {
-            EXPECT_NE(notes[i]->tpc(), originalTpcs[i]);
-            EXPECT_EQ(notes[i]->pitch(), originalPitches[i]);
-        }
-        EXPECT_EQ(selection.noteList(), notes);
-        EXPECT_EQ(input.tick(), Fraction(1, 4));
-    }
-
-    score->select(notes.front());
-    const int firstTpc = notes.front()->tpc();
-    const int lastTpc = notes.back()->tpc();
-    score->startCmd(TranslatableString::untranslatable("Change enharmonic spelling of one note"));
-    EditEnharmonicSpelling::changeEnharmonicSpelling(score.get(), true);
-    score->endCmd();
-    EXPECT_NE(notes.front()->tpc(), firstTpc);
-    EXPECT_EQ(notes.back()->tpc(), lastTpc);
-
-    score->selectChordNotes(lastNote);
-    score->startCmd(TranslatableString::untranslatable("Delete chord"));
-    score->cmdDeleteSelection();
-    score->endCmd();
-    ChordRest* rest = chordRestAtTick(score.get(), Fraction(0, 1), 0);
-    ASSERT_TRUE(rest && rest->isRest());
-    EXPECT_EQ(selection.element(), rest);
-    EXPECT_EQ(input.tick(), Fraction(0, 1));
-
-    score->startCmd(TranslatableString::untranslatable("Paste chord"));
-    QMimeDataAdapter adapter(&mimeData);
-    const bool pasted = Paste::paste(score->transactionManager()->currentOrDummyTransaction(), score.get(), &adapter, nullptr);
-    score->endCmd();
-    ASSERT_TRUE(pasted);
-    ChordRest* pastedChord = chordRestAtTick(score.get(), Fraction(0, 1), 0);
-    ASSERT_TRUE(pastedChord && pastedChord->isChord());
-    const std::vector<Note*>& pastedNotes = toChord(pastedChord)->notes();
-    ASSERT_EQ(pastedNotes.size(), 3);
-    EXPECT_EQ(pastedNotes[0]->pitch(), 61);
-    EXPECT_EQ(pastedNotes[1]->pitch(), 66);
-    EXPECT_EQ(pastedNotes[2]->pitch(), 70);
 }
 
 TEST_F(Engraving_NoteTests, tpcDegrees)

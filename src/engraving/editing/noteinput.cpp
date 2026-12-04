@@ -91,9 +91,9 @@ bool NoteInput::resolveNoteInputParams(const Score* score, int note, bool addFla
     static const int tab[] = { 0, 2, 4, 5, 7, 9, 11 };
 
     // if adding notes, add above the upNote of the current chord
-    const Note* anchor = addFlag ? score->selection().chordAnchorNote() : nullptr;
-    if (anchor) {
-        Chord* chord = anchor->chord();
+    EngravingItem* el = score->selection().element();
+    if (addFlag && el && el->isNote()) {
+        Chord* chord = toNote(el)->chord();
         Note* n      = chord->upNote();
         int tpc = n->tpc();
         octave = (n->epitch() - int(tpc2alter(tpc))) / PITCH_DELTA_OCTAVE;
@@ -336,8 +336,6 @@ Note* NoteInput::addNote(Transaction&, Score* score, Chord* chord, const NoteVal
         is.setTrack(note->track());
         is.setLastSegment(is.segment());
         is.setSegment(note->chord()->segment());
-    } else if (is.noteEntryMode()) {
-        score->selectChordNotes(note);
     } else {
         score->select(note, SelectType::SINGLE, 0);
     }
@@ -756,6 +754,13 @@ static Position inputPosition(const InputState& is)
     pos.staffIdx = is.track() / VOICES;
     pos.beyondScore = is.beyondScore();
     return pos;
+}
+
+//! The note, to whose chord a note is added
+static Note* selectedNote(const Score* score)
+{
+    EngravingItem* el = score->selection().element();
+    return el && el->isNote() ? toNote(el) : nullptr;
 }
 
 //! Whether entering a note at `pos` removes the measure repeat there
@@ -1275,7 +1280,7 @@ Ret NoteInput::insertChordByInsertingTime(Transaction& tx, Score* score, const P
     //    - check voices
     //    - split chord/rest
 
-    EngravingItem* el = score->selection().anchorElement();
+    EngravingItem* el = score->selection().element();
     if (!el || !(el->isNote() || el->isRest())) {
         return make_ret(Ret::Code::UnknownError);
     }
@@ -1491,7 +1496,7 @@ void NoteInput::addPitch(Transaction& tx, Score* score, int step, bool addFlag, 
     insert = insert || is.usingNoteEntryMethod(NoteEntryMethod::TIMEWISE);
     Position pos;
     if (addFlag) {
-        if (Note* note = score->selection().chordAnchorNote()) {
+        if (Note* note = selectedNote(score)) {
             Chord* chord  = note->chord();
             Segment* seg  = chord->segment();
             pos.segment   = seg;
@@ -1573,7 +1578,7 @@ bool NoteInput::addPitchRemovesMeasureRepeat(Score* score, bool addFlag)
         return false;
     }
 
-    if (addFlag && score->selection().chordAnchorNote()) {
+    if (addFlag && selectedNote(score)) {
         return false; // added to the chord
     }
 
@@ -1653,8 +1658,9 @@ void NoteInput::useSelectedNoteForRhythm(Score* score)
         return;
     }
 
-    if (const Note* note = score->selection().chordAnchorNote()) {
-        is.setNotes({ note->noteVal() });
+    const EngravingItem* selectedItem = score->selection().element();
+    if (selectedItem && selectedItem->isNote()) {
+        is.setNotes({ toNote(selectedItem)->noteVal() });
     }
 }
 
@@ -1724,7 +1730,7 @@ void NoteInput::setDuration(Transaction& tx, Score* score, DurationType duration
                     if (chord && chord->findNote(nval.pitch)) {
                         // the tuplet's first note is already there: select it, as when it's entered
                         if (pendingTupletHere) {
-                            score->selectChordNotes(chord->findNote(nval.pitch));
+                            score->select(chord->findNote(nval.pitch), SelectType::SINGLE, 0);
                         }
                         is.moveToNextInputPos();
                         continue;

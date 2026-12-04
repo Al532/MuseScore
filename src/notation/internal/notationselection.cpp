@@ -779,8 +779,7 @@ void NotationSelection::moveChordNoteSelection(MoveDirection d)
         return;
     }
 
-    const mu::engraving::Selection& selection = score()->selection();
-    EngravingItem* current = selection.anchorElement();
+    EngravingItem* current = this->element();
     if (!current || !(current->isNote() || current->isRest())) {
         return;
     }
@@ -792,7 +791,7 @@ void NotationSelection::moveChordNoteSelection(MoveDirection d)
         chordElem = Navigation::chordNoteBelow(score(), current);
     }
 
-    if (chordElem == current && selection.isSingle()) {
+    if (chordElem == current) {
         return;
     }
 
@@ -806,16 +805,15 @@ void NotationSelection::selectTopOrBottomOfChord(MoveDirection d)
         return;
     }
 
-    const mu::engraving::Selection& selection = score()->selection();
-    Note* current = selection.chordAnchorNote();
-    if (!current) {
+    EngravingItem* current = this->element();
+    if (!current || !current->isNote()) {
         return;
     }
 
     EngravingItem* target = d == MoveDirection::Up
-                            ? Navigation::topNoteInChord(current) : Navigation::bottomNoteInChord(current);
+                            ? Navigation::topNoteInChord(toNote(current)) : Navigation::bottomNoteInChord(toNote(current));
 
-    if (target == current && selection.isSingle()) {
+    if (target == current) {
         return;
     }
 
