@@ -1293,6 +1293,10 @@ void NotationActionController::cutSelection()
     if (!interaction) {
         return;
     }
+    if (!interaction->selection()->canCopy()) {
+        interaction->checkAndShowError();
+        return;
+    }
     interaction->copySelection();
     interaction->deleteSelection();
 }
@@ -2266,7 +2270,14 @@ bool NotationActionController::hasSelection() const
 mu::engraving::EngravingItem* NotationActionController::selectedElement() const
 {
     auto selection = currentNotationSelection();
-    return selection ? selection->element() : nullptr;
+    if (!selection) {
+        return nullptr;
+    }
+    if (EngravingItem* element = selection->element()) {
+        return element;
+    }
+    const mu::engraving::Score* score = currentNotationScore();
+    return score ? score->selection().chordAnchorNote() : nullptr;
 }
 
 bool NotationActionController::noteOrRestSelected() const

@@ -3269,9 +3269,8 @@ void Score::padToggle(Pad p, bool toggleForSelectionOnly)
                     m_is.moveToNextInputPos();
                 } else {
                     if (usingNoteEntryMethod(NoteEntryMethod::RHYTHM)) {
-                        const EngravingItem* selectedItem = score()->selection().element();
-                        if (selectedItem && selectedItem->isNote()) {
-                            m_is.setNotes({ toNote(selectedItem)->noteVal() });
+                        if (const Note* note = selection().chordAnchorNote()) {
+                            m_is.setNotes({ note->noteVal() });
                         }
                     }
 
@@ -3519,6 +3518,25 @@ void Score::select(const std::vector<EngravingItem*>& items, SelectType type, st
     if (!m_selection.elements().empty()) {
         onFocusedItemChanged(m_selection.elements().back());
     }
+}
+
+void Score::selectChordNotes(Note* activeNote)
+{
+    const std::vector<Note*>& notes = activeNote->chord()->notes();
+    if (notes.size() == 1) {
+        select(activeNote);
+        return;
+    }
+
+    Note* firstNote = notes.front() == activeNote ? notes[1] : notes.front();
+    doSelect(firstNote, SelectType::SINGLE, 0);
+    for (Note* note : notes) {
+        if (note != firstNote && note != activeNote) {
+            doSelect(note, SelectType::ADD, 0);
+        }
+    }
+    // The last item in a list selection has focus.
+    select(activeNote, SelectType::ADD);
 }
 
 void Score::doSelect(EngravingItem* e, SelectType type, staff_idx_t staffIdx)
