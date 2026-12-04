@@ -564,7 +564,7 @@ public:
     void doUndoRemoveElement(EngravingItem*);
 
     Note* addPitch(NoteVal&, bool addFlag, InputState* externalInputState = nullptr);
-    Note* addMidiPitch(int pitch, bool addFlag, bool allowTransposition);
+    Note* addMidiPitch(int pitch, bool addFlag, bool allowTransposition, bool contextualSpelling = false);
     Note* addNote(Chord*, const NoteVal& noteVal, bool forceAccidental = false, const std::set<SymId>& articulationIds = {},
                   InputState* externalInputState = nullptr);
 
@@ -724,6 +724,7 @@ public:
     void spell();
     void spellWithSharpsOrFlats(Prefer prefer);
     void changeEnharmonicSpelling(bool both);
+    void cycleEnharmonicSpelling(bool both, bool currentOnlyInTransposedPitch);
 
     Fraction nextSeg(const Fraction& tick, int track);
 

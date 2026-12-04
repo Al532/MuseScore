@@ -419,8 +419,13 @@ void NotationActionController::init()
     registerAction("add-parentheses", &Interaction::addBracketsToSelection, BracketsType::Parentheses);
     registerAction("add-braces", &Interaction::addBracketsToSelection, BracketsType::Braces);
 
-    registerAction("enh-both", &Interaction::changeEnharmonicSpelling, true);
-    registerAction("enh-current", &Interaction::changeEnharmonicSpelling, false);
+    registerAction("enh-both", [this]() {
+        if (auto interaction = currentNotationInteraction()) {
+            interaction->changeEnharmonicSpelling(true, !configuration()->useLegacyEnharmonicShortcuts());
+        }
+    });
+    registerAction("enh-current", &Interaction::changeEnharmonicSpelling, false, false);
+    registerAction("enh-both-pitch-modes", &Interaction::changeEnharmonicSpelling, true, false);
 
     registerAction("edit-element", &Controller::startEditSelectedElement);
     registerAction("edit-text", &Controller::startEditSelectedText);

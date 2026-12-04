@@ -22,6 +22,8 @@
 
 #pragma once
 
+#include <unordered_map>
+
 #include "durationtype.h"
 #include "mscore.h"
 #include "pitchspelling.h"
@@ -124,6 +126,13 @@ public:
     void deselectAll();
     void remove(EngravingItem*);
     void removeLostWith(const EngravingItem* destroyed);
+    struct EnharmonicCycle {
+        int origin = -100;
+        int last = -100;
+        bool both = false;
+    };
+    EnharmonicCycle& enharmonicCycle(const Note* note) { return m_enharmonicCycles[note]; }
+
     void clear();
     EngravingItem* element() const;
     ChordRest* cr() const;
@@ -184,6 +193,7 @@ private:
 
     Score* m_score = nullptr;
     SelState m_state = SelState::NONE;
+    std::unordered_map<const Note*, EnharmonicCycle> m_enharmonicCycles;
     std::vector<EngravingItem*> m_el;            // valid in mode SelState::LIST
 
     staff_idx_t m_staffStart = 0;            // valid if selState is SelState::RANGE

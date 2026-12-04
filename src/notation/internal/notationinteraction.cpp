@@ -6486,10 +6486,10 @@ void NotationInteraction::replaceSelectedNotesWithSlashes()
     apply();
 }
 
-void NotationInteraction::changeEnharmonicSpelling(bool both)
+void NotationInteraction::changeEnharmonicSpelling(bool both, bool currentOnlyInTransposedPitch)
 {
     startEdit(TranslatableString("undoableAction", "Change enharmonic spelling"));
-    score()->changeEnharmonicSpelling(both);
+    score()->cycleEnharmonicSpelling(both, currentOnlyInTransposedPitch);
     apply();
 }
 

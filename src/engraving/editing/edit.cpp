@@ -69,6 +69,7 @@
 #include "../dom/ornament.h"
 #include "../dom/ottava.h"
 #include "../dom/part.h"
+#include "../dom/pitchspelling.h"
 #include "../dom/partialtie.h"
 #include "../dom/playcounttext.h"
 #include "../dom/range.h"
@@ -1756,14 +1757,66 @@ NoteVal Score::noteVal(int pitch, staff_idx_t staffIdx, bool allowTransposition)
     return nval;
 }
 
-//---------------------------------------------------------
-//  addMidiPitch
-//---------------------------------------------------------
-
-Note* Score::addMidiPitch(int pitch, bool addFlag, bool allowTransposition)
+static void respellMidiNote(Score* score, Note* enteredNote, bool addToChord)
 {
-    NoteVal nval = noteVal(pitch, m_is.staffIdx(), allowTransposition);
-    return addPitch(nval, addFlag);
+    Chord* chord = enteredNote->chord();
+    const auto& notes = chord->notes();
+    const Staff* staff = chord->staff();
+    const Fraction tick = chord->tick();
+    if (!staff || !staff->isPitchedStaff(tick)) {
+        return;
+    }
+
+    const KeySigEvent keySignature = staff->keySigEvent(tick);
+    if (keySignature.custom() || keySignature.isAtonal() || keySignature.concertKey() == Key::INVALID) {
+        return;
+    }
+
+    const bool hasManualSpelling = std::any_of(notes.begin(), notes.end(), [](const Note* note) {
+        return note->tieBack() || note->tieFor() || note->centOffset() != 0.0
+               || (note->accidental() && note->accidental()->role() == AccidentalRole::USER)
+               || !tpcIsValid(note->tpc1()) || !tpcIsValid(note->tpc2());
+    });
+    if (hasManualSpelling) {
+        return;
+    }
+
+    if (notes.size() == 1) {
+        spellMidiMelody(enteredNote);
+        return;
+    }
+
+    if (std::all_of(notes.begin(), notes.end(), [enteredNote](const Note* note) {
+        return note->pitch() % 12 == enteredNote->pitch() % 12;
+    })) {
+        // The chord's first note already received its melodic spelling when entered.
+        const Note* firstNote = notes.front() == enteredNote ? notes[1] : notes.front();
+        const int concertTpc = clampEnharmonic(firstNote->tpc1(), /*useDoubleSharpsFlats=*/false);
+        const int writtenTpc = clampEnharmonic(firstNote->tpc2(), /*useDoubleSharpsFlats=*/false);
+        if (enteredNote->tpc1() != concertTpc || enteredNote->tpc2() != writtenTpc) {
+            score->undoChangePitch(enteredNote, enteredNote->pitch(), concertTpc, writtenTpc);
+        }
+        return;
+    }
+
+    if (!addToChord) {
+        return;
+    }
+
+    spellMidiChord(chord);
+}
+
+Note* Score::addMidiPitch(int pitch, bool addFlag, bool allowTransposition, bool contextualSpelling)
+{
+    const InputState& input = inputState();
+    const bool shouldRespell = contextualSpelling && !input.drumset() && input.accidentalType() == AccidentalType::NONE
+                               && input.usingNoteEntryMethod(NoteEntryMethod::BY_NOTE_NAME);
+    NoteVal nval = noteVal(pitch, input.staffIdx(), allowTransposition);
+    Note* note = addPitch(nval, addFlag);
+    if (note && shouldRespell && note->chord()) {
+        respellMidiNote(this, note, addFlag);
+    }
+    return note;
 }
 
 //---------------------------------------------------------

@@ -464,6 +464,7 @@ void Selection::clear()
             }
         }
     }
+    m_enharmonicCycles.clear();
     m_el.clear();
     m_startSegment  = 0;
     m_endSegment    = 0;
@@ -479,6 +480,7 @@ void Selection::remove(EngravingItem* el)
     const bool removed = muse::remove(m_el, el);
     el->setSelected(false);
     if (removed) {
+        m_enharmonicCycles.clear();
         updateState();
     }
 }
@@ -505,6 +507,7 @@ void Selection::add(EngravingItem* el)
         LOGE() << "selection locked, reason: " << lockReason();
         return;
     }
+    m_enharmonicCycles.clear();
     m_el.push_back(el);
     update();
 }
@@ -876,6 +879,7 @@ void Selection::setRange(Segment* startSegment, Segment* endSegment, staff_idx_t
     assert(staffEnd > staffStart && staffEnd <= m_score->nstaves());
     assert(!(endSegment && !startSegment));
 
+    m_enharmonicCycles.clear();
     m_startSegment  = startSegment;
     m_endSegment = endSegment;
     m_activeSegment = endSegment;
@@ -1025,6 +1029,7 @@ void Selection::setState(SelState s)
         return;
     }
 
+    m_enharmonicCycles.clear();
     m_state = s;
     m_score->setSelectionChanged(true);
 }

@@ -22,13 +22,15 @@
 
 #include <gtest/gtest.h>
 
+#include <memory>
+
 #include "engraving/compat/scoreaccess.h"
 #include "engraving/dom/accidental.h"
-#include "engraving/dom/articulation.h"
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/chord.h"
 #include "engraving/dom/chordrest.h"
 #include "engraving/dom/factory.h"
+#include "engraving/dom/key.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/mscore.h"
@@ -413,6 +415,96 @@ TEST_F(Engraving_NoteTests, tpcTranspose)
     score->endCmd();
 
     EXPECT_TRUE(ScoreComp::saveCompareScore(score, u"tpc-transpose-test.mscx", NOTE_DATA_DIR + u"tpc-transpose-ref.mscx"));
+}
+
+TEST_F(Engraving_NoteTests, midiSpellingUsesEachPitchMode)
+{
+    for (bool concertPitch : { true, false }) {
+        SCOPED_TRACE(concertPitch);
+        std::unique_ptr<MasterScore> score(ScoreRW::readScore(NOTE_DATA_DIR + u"tpc-transpose.mscx"));
+        ASSERT_TRUE(score);
+
+        score->startCmd(TranslatableString::untranslatable("MIDI spelling in both pitch modes"));
+        score->cmdConcertPitchChanged(concertPitch);
+        KeySigEvent key;
+        key.setConcertKey(Key::B_B);
+        score->undoChangeKeySig(score->staff(0), Fraction(0, 1), key);
+
+        Chord* neighborChord = score->firstMeasure()->findChord(Fraction(1, 2), 0);
+        ASSERT_TRUE(neighborChord);
+        score->undoChangePitch(neighborChord->downNote(), 65, Tpc::TPC_E_S, Tpc::TPC_G);
+
+        InputState& input = score->inputState();
+        input.setTrack(0);
+        input.setSegment(score->tick2segment(Fraction(0, 1), false, SegmentType::ChordRest));
+        input.setDuration(DurationType::V_HALF);
+        input.setNoteEntryMode(true);
+        Note* melody = score->addMidiPitch(61, false, false, true);
+        ASSERT_TRUE(melody);
+        EXPECT_EQ(melody->pitch(), 61);
+        EXPECT_EQ(melody->tpc1(), Tpc::TPC_C_S);
+        EXPECT_EQ(melody->tpc2(), Tpc::TPC_E_B);
+
+        auto* chordSegment = score->tick2segment(Fraction(1, 1), false, SegmentType::ChordRest);
+        ASSERT_TRUE(chordSegment);
+        input.setSegment(chordSegment);
+        score->style().set(Sid::midiMelodicIntervalWeight, 0);
+        Note* root = score->addMidiPitch(64, false, false, true);
+        ASSERT_TRUE(root);
+        input.setLastSegment(chordSegment);
+        Note* third = score->addMidiPitch(68, true, false, true);
+        ASSERT_TRUE(third);
+        input.setLastSegment(chordSegment);
+        Note* fifth = score->addMidiPitch(71, true, false, true);
+        ASSERT_TRUE(fifth);
+        score->endCmd();
+
+        // E major in concert pitch and G-flat major in written pitch.
+        EXPECT_EQ(root->pitch(), 64);
+        EXPECT_EQ(third->pitch(), 68);
+        EXPECT_EQ(fifth->pitch(), 71);
+        EXPECT_EQ(root->tpc1(), Tpc::TPC_E);
+        EXPECT_EQ(third->tpc1(), Tpc::TPC_G_S);
+        EXPECT_EQ(fifth->tpc1(), Tpc::TPC_B);
+        EXPECT_EQ(root->tpc2(), Tpc::TPC_G_B);
+        EXPECT_EQ(third->tpc2(), Tpc::TPC_B_B);
+        EXPECT_EQ(fifth->tpc2(), Tpc::TPC_D_B);
+    }
+}
+
+TEST_F(Engraving_NoteTests, courtesyAccidentalFollowsScoreStyle)
+{
+    std::unique_ptr<MasterScore> score(ScoreRW::readScore(NOTE_DATA_DIR + u"tpc-transpose.mscx"));
+    ASSERT_TRUE(score);
+
+    Chord* before = score->firstMeasure()->findChord(Fraction(1, 2), 0);
+    Chord* after = score->firstMeasure()->nextMeasure()->findChord(Fraction(1, 1), 0);
+    ASSERT_TRUE(before);
+    ASSERT_TRUE(after);
+    Note* nextNote = after->downNote();
+
+    score->startCmd(TranslatableString::untranslatable("Prepare courtesy accidental"));
+    score->cmdConcertPitchChanged(true);
+    KeySigEvent key;
+    key.setConcertKey(Key::C);
+    score->undoChangeKeySig(score->staff(0), Fraction(0, 1), key);
+    score->undoChangePitch(before->downNote(), 66, Tpc::TPC_F_S, Tpc::TPC_G_S);
+    score->undoChangePitch(nextNote, 65, Tpc::TPC_F, Tpc::TPC_G);
+    score->endCmd();
+    score->doLayout();
+    EXPECT_FALSE(nextNote->accidental());
+
+    score->style().set(Sid::courtesyAccidentalMeasures, 1);
+    score->style().set(Sid::parenthesizeCourtesyAccidentals, true);
+    score->doLayout();
+    ASSERT_TRUE(nextNote->accidental());
+    EXPECT_TRUE(nextNote->accidental()->isAutomaticCourtesy());
+    EXPECT_EQ(nextNote->accidental()->accidentalType(), AccidentalType::NATURAL);
+    EXPECT_EQ(nextNote->accidental()->bracket(), AccidentalBracket::PARENTHESIS);
+
+    score->style().set(Sid::courtesyAccidentalMeasures, 0);
+    score->doLayout();
+    EXPECT_FALSE(nextNote->accidental());
 }
 
 //---------------------------------------------------------
