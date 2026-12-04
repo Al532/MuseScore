@@ -1818,6 +1818,10 @@ muse::Ret NotationActionController::cutSelection()
     if (!interaction) {
         return muse::make_ret(muse::Ret::Code::InternalError);
     }
+    if (Ret ret = interaction->selection()->canCopy(); !ret) {
+        interaction->checkAndShowError();
+        return ret;
+    }
     interaction->copySelection();
     interaction->deleteSelection();
 
@@ -3432,7 +3436,14 @@ bool NotationActionController::isRangeSelection() const
 mu::engraving::EngravingItem* NotationActionController::selectedElement() const
 {
     auto selection = currentNotationSelection();
-    return selection ? selection->element() : nullptr;
+    if (!selection) {
+        return nullptr;
+    }
+    if (EngravingItem* element = selection->element()) {
+        return element;
+    }
+    const Score* score = currentNotationScore();
+    return score ? score->selection().chordAnchorNote() : nullptr;
 }
 
 bool NotationActionController::isNoteOrRestSelected() const

@@ -2746,6 +2746,25 @@ void Score::select(const std::vector<EngravingItem*>& items, SelectType type, st
     }
 }
 
+void Score::selectChordNotes(Note* activeNote)
+{
+    const std::vector<Note*>& notes = activeNote->chord()->notes();
+    if (notes.size() == 1) {
+        select(activeNote);
+        return;
+    }
+
+    Note* firstNote = notes.front() == activeNote ? notes[1] : notes.front();
+    doSelect(firstNote, SelectType::SINGLE, 0);
+    for (Note* note : notes) {
+        if (note != firstNote && note != activeNote) {
+            doSelect(note, SelectType::ADD, 0);
+        }
+    }
+    // The last item in a list selection has focus.
+    select(activeNote, SelectType::ADD);
+}
+
 void Score::doSelect(EngravingItem* e, SelectType type, staff_idx_t staffIdx)
 {
     if (MScore::debugMode) {

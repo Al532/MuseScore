@@ -701,6 +701,8 @@ bool Paste::pasteStaffList(Transaction& tx, Score* score, muse::ByteArray& data,
             MScore::setError(MsError::DEST_NO_CR);
             return false;
         }
+    } else if (const Note* anchor = score->selection().chordAnchorNote()) {
+        cr = anchor->chord();
     }
 
     if (!cr) {
@@ -735,6 +737,8 @@ bool Paste::pasteSymbolList(Transaction& tx, Score* score, muse::ByteArray& data
             MScore::setError(MsError::DEST_NO_CR);
             return false;
         }
+    } else if (const Note* anchor = score->selection().chordAnchorNote()) {
+        cr = anchor->chord();
     }
 
     if (!cr) {

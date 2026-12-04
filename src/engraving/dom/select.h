@@ -137,6 +137,9 @@ public:
     void remove(EngravingItem*);
     void clear();
     EngravingItem* element() const;
+    //! The focused note when a single note or all notes of one chord are selected.
+    Note* chordAnchorNote() const;
+    EngravingItem* anchorElement() const;
     ChordRest* cr() const;
     ChordRest* firstChordRest(track_idx_t track = muse::nidx) const;
     ChordRest* lastChordRest(track_idx_t track = muse::nidx) const;

@@ -165,7 +165,7 @@ Note* Score::getSelectedNote()
 
 ChordRest* Score::getSelectedChordRest() const
 {
-    ChordRest* cr = chordOrRest(selection().element());
+    ChordRest* cr = chordOrRest(selection().anchorElement());
     if (!cr) {
         MScore::setError(MsError::NO_NOTE_REST_SELECTED);
     }
@@ -227,7 +227,7 @@ std::set<ChordRest*> Score::getSelectedChordRests() const
 
 Fraction Score::pos()
 {
-    EngravingItem* el = selection().element();
+    EngravingItem* el = selection().anchorElement();
     if (selection().activeCR()) {
         el = selection().activeCR();
     }
@@ -2413,12 +2413,9 @@ void Score::cmdDeleteSelection()
         // so we don't try to delete them twice if they are also in selection
         std::set<Spanner*> deletedSpanners;
 
-        auto selectCRAtTickAndTrack = [this, &crsSelectedAfterDeletion](Fraction tick, track_idx_t track) {
-            ChordRest* cr = findCR(tick, track);
-            if (cr) {
-                crsSelectedAfterDeletion.push_back(cr);
-            }
-        };
+        // Resolve these positions after deleting all selected notes. A chord that survives
+        // the first deletion can be replaced by a rest when its last note is deleted.
+        std::vector<std::pair<Fraction, track_idx_t>> positionsToSelect;
 
         for (EngravingItem* e : el) {
             // these are the linked elements we are about to delete
@@ -2476,14 +2473,14 @@ void Score::cmdDeleteSelection()
             if (e->isKeySig()) {
                 if (e->tick() == Fraction(0, 1) || toKeySig(e)->forInstrumentChange()) {
                     MScore::setError(MsError::CANNOT_REMOVE_KEY_SIG);
-                    selectCRAtTickAndTrack(tick, track);
+                    positionsToSelect.emplace_back(tick, track);
                     continue;
                 }
             }
 
             // Don't allow deleting the trill cue note
             if (e->isNote() && toNote(e)->isTrillCueNote()) {
-                selectCRAtTickAndTrack(tick, track);
+                positionsToSelect.emplace_back(tick, track);
                 continue;
             }
 
@@ -2533,12 +2530,18 @@ void Score::cmdDeleteSelection()
             }
 
             if (!elSelectedAfterDeletion) {
-                selectCRAtTickAndTrack(tick, track);
+                positionsToSelect.emplace_back(tick, track);
             }
 
             // add these linked elements to list of already-deleted elements
             for (EngravingObject* se : links) {
                 deletedElements.insert(se);
+            }
+        }
+
+        for (const auto& [tick, track] : positionsToSelect) {
+            if (ChordRest* cr = findCR(tick, track)) {
+                crsSelectedAfterDeletion.push_back(cr);
             }
         }
     }

@@ -5082,16 +5082,10 @@ void NotationInteraction::copySelection()
 void NotationInteraction::repeatSelection()
 {
     const Selection& selection = score()->selection();
-    if (score()->noteEntryMode() && selection.isSingle()) {
-        // Single selections require special handling in note entry mode...
-        EngravingItem* el = selection.element();
-        if (!el) {
-            return;
-        }
-        Chord* c = nullptr;
-        if (el->isNote()) {
-            c = toNote(el)->chord();
-        } else if (el->isRest()) {
+    Note* anchor = selection.chordAnchorNote();
+    if (score()->noteEntryMode() && (selection.isSingle() || anchor)) {
+        Chord* c = anchor ? anchor->chord() : nullptr;
+        if (EngravingItem* el = selection.element(); el && el->isRest()) {
             Segment* prevSegment = toRest(el)->segment()->prev1WithElemsOnTrack(el->track());
 
             // Looking for the previous Chord
