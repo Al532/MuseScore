@@ -362,10 +362,11 @@ jobs:
         ccache -sv
     - name: Package
       shell: cmd
+      env:
+        WIN_SIGN_S3_SECRET: ${{ secrets.WIN_SIGN_S3_SECRET }}
+        WIN_SIGN_S3_KEY: ${{ secrets.WIN_SIGN_S3_KEY }}
       run: |
-        IF ${{ secrets.WIN_SIGN_S3_SECRET != 0 }} == true ( SET S_S=${{ secrets.WIN_SIGN_S3_SECRET }} ) ELSE ( SET S_S="''" )
-        IF ${{ secrets.WIN_SIGN_S3_KEY != 0 }} == true ( SET S_K=${{ secrets.WIN_SIGN_S3_KEY }} ) ELSE ( SET S_K="''" )
-        buildscripts\ci\windows\package.bat --portable ON  --signsecret %S_S% --signkey %S_K%
+        buildscripts\ci\windows\package.bat --portable ON --signsecret "%WIN_SIGN_S3_SECRET%" --signkey "%WIN_SIGN_S3_KEY%"
     - name: Checksum
       run: |
         bash ./buildscripts/ci/tools/checksum.sh
