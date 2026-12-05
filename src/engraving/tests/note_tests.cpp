@@ -449,12 +449,13 @@ TEST_F(Engraving_NoteTests, midiSpellingUsesEachPitchMode)
         EXPECT_EQ(melody->tpc1(), Tpc::TPC_C_S);
         EXPECT_EQ(melody->tpc2(), Tpc::TPC_E_B);
 
-        auto* chordSegment = score->tick2segment(Fraction(1, 1), false, SegmentType::ChordRest);
-        ASSERT_TRUE(chordSegment);
-        input.setSegment(chordSegment);
+        auto* inputSegment = score->tick2segment(Fraction(1, 1), false, SegmentType::ChordRest);
+        ASSERT_TRUE(inputSegment);
+        input.setSegment(inputSegment);
         score->style().set(Sid::midiMelodicIntervalWeight, 0);
         Note* root = score->addMidiPitch(64, false, false, true);
         ASSERT_TRUE(root);
+        Segment* chordSegment = root->chord()->segment();
         input.setLastSegment(chordSegment);
         Note* third = score->addMidiPitch(68, true, false, true);
         ASSERT_TRUE(third);

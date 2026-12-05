@@ -22,6 +22,8 @@
 
 #include "noteinputpreferencesmodel.h"
 
+#include "translation.h"
+
 using namespace mu::preferences;
 
 NoteInputPreferencesModel::NoteInputPreferencesModel(QObject* parent)
@@ -158,7 +160,11 @@ bool NoteInputPreferencesModel::useLegacyEnharmonicShortcuts() const
 
 QString NoteInputPreferencesModel::enharmonicShortcutDescription() const
 {
-    return mu::notation::ChangeEnharmonicSpellingDefaultCommand::descriptionFor(useLegacyEnharmonicShortcuts()).qTranslated();
+    if (useLegacyEnharmonicShortcuts()) {
+        return muse::qtrc("preferences", "The main shortcut changes both spellings in concert pitch and in written pitch.");
+    }
+
+    return muse::qtrc("preferences", "The main shortcut changes both spellings in concert pitch and only the written spelling in written pitch.");
 }
 
 bool NoteInputPreferencesModel::midiInputEnabled() const
